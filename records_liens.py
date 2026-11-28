@@ -1042,7 +1042,52 @@ def _other_person(party, owners):
                for w in owners or ()) and not _maybe_owner(party, owners)
 
 
-def analyze(models, folio, judgment, ftype='', plaintiff='', owner='', case='', co_owners=(), busiest=None):
+_PA_REFS_CACHE = os.path.join(HERE, '_pa_sale_refs_cache.json')   # gitignored (_*.json): book/page only
+_pa_refs_mem = {}
+
+
+def _pa_sale_refs(folio, ttl_days=30):
+    """The Property Appraiser's recorded deeds for a Miami-Dade folio: [{'b','p','d'}] (Official Records
+    book/page and sale date; no names, no prices). Free, keyless -- the same proxy foreclosure_leads.enrich
+    reads. Cached 30 days. None when the appraiser could not be read (never an exception: it only ever
+    ADDS an anchor), [] when it answered with no recorded deed."""
+    fol = norm_folio(folio)
+    if not fol:
+        return []
+    if not _pa_refs_mem:
+        try:
+            _pa_refs_mem.update(json.load(open(_PA_REFS_CACHE, encoding='utf-8')) or {})
+        except Exception:
+            _pa_refs_mem['__loaded__'] = {}
+    hit = _pa_refs_mem.get(fol)
+    if isinstance(hit, dict) and (time.time() - float(hit.get('ts') or 0)) < ttl_days * 86400:
+        return hit.get('refs') or []
+    refs = []
+    try:
+        d = requests.get('https://apps.miamidadepa.gov/PApublicServiceProxy/PaServicesProxy.ashx',
+                         params={'Operation': 'GetPropertySearchByFolio', 'clientAppName': 'PropertySearch',
+                                 'folioNumber': fol}, timeout=20,
+                         headers={'User-Agent': 'Mozilla/5.0 foreclosure-leads'}).json()
+        for si in (d.get('SalesInfos') or []):
+            if isinstance(si, dict):
+                b = str(si.get('OfficialRecordBook') or '').strip()
+                p = str(si.get('OfficialRecordPage') or '').strip()
+                if b and p:
+                    refs.append({'b': b, 'p': p, 'd': str(si.get('DateOfSale') or '')[:10]})
+    except Exception:
+        return None                                   # unknown, not 'no deeds': retried next time
+    _pa_refs_mem[fol] = {'ts': time.time(), 'refs': refs}
+    try:
+        tmp = _PA_REFS_CACHE + '.tmp'
+        json.dump({k: v for k, v in _pa_refs_mem.items() if k != '__loaded__'}, open(tmp, 'w', encoding='utf-8'))
+        os.replace(tmp, _PA_REFS_CACHE)
+    except Exception:
+        pass
+    return refs
+
+
+def analyze(models, folio, judgment, ftype='', plaintiff='', owner='', case='', co_owners=(), busiest=None,
+            sale_refs=()):
     """Open-mortgage picture for the SUBJECT parcel only. Precision > recall: without a folio to isolate
     by, we return nothing rather than risk a namesake's mortgages polluting the number.
     ftype='HOA' means the whole first mortgage survives the sale (surface `surv`), not just a 2nd.
@@ -1066,6 +1111,24 @@ def analyze(models, folio, judgment, ftype='', plaintiff='', owner='', case='', 
         if norm_folio(r.get('foliO_NUMBER', '')) == fol:
             sd = (r.get('subdiV_NAME', '') or '').strip().upper()
             if sd: subj_subdiv = sd; break
+    # SECOND ANCHOR: THE APPRAISER'S DEED BOOK/PAGE (2026-11-28). When no search result carries the
+    # folio, the chain used to fall to conf 'low' -- 83 of the 228 name-placed Miami-Dade lis pendens
+    # leads sat there. The Property Appraiser lists each parcel's recorded deeds by Official Records
+    # book/page (SalesInfos, `sale_refs`). A record in THIS search at one of those book/pages is this
+    # parcel's own deed by the county's own cross-reference, so its subdivision anchors the parcel
+    # exactly as a folio-carrying record would -- and the search did reach the subject parcel.
+    _anchor_via = 'folio+subdivision'
+    if not subj_subdiv and sale_refs:
+        def _bp(b, p):
+            return (str(b or '').strip().lstrip('0'), str(p or '').strip().lstrip('0'))
+        _refs = {_bp(x.get('b'), x.get('p')) for x in sale_refs
+                 if isinstance(x, dict) and str(x.get('b') or '').strip() and str(x.get('p') or '').strip()}
+        for r in models:
+            if _bp(r.get('reC_BOOK'), r.get('reC_PAGE')) in _refs:
+                sd = (r.get('subdiV_NAME', '') or '').strip().upper()
+                if sd:
+                    subj_subdiv, _anchor_via, parcel_found = sd, 'deed-bookpage+subdivision', True
+                    break
     # a MORTGAGE is satisfied if a SATISFACTION points at its book/page
     satisfied = set()
     for r in models:
@@ -1637,7 +1700,7 @@ def analyze(models, folio, judgment, ftype='', plaintiff='', owner='', case='', 
     # .coverage_documented): how many records the search returned, what anchored the parcel, and
     # the mortgages whose amount the index does not publish.
     return {'second_fc': second_fc, 'second_fc_unsure': second_fc_unsure, 'nrec': len(models),
-            'anchor': 'folio+subdivision' if subj_subdiv else '',
+            'anchor': _anchor_via if subj_subdiv else '',
             'mtg_open_unpriced': unpriced_open, 'mtg_unpriced_release_inferred': unpriced_inferred,
             'mtg_namesake_skipped': mtg_namesake,
             'liens': liens, 'open_count': len(opens), 'junior': junior, 'first_est': first_amt,
@@ -1846,7 +1909,14 @@ def _run(a, ap):
             # isolate by (analyze(), ~L377), and stub_resolve.py now BACKFILLS folios — so a lead
             # that legitimately failed last week can succeed today with no other change.
             # Capped per run: a mint costs ~$0.003, so retries are bounded like fresh pulls.
-            if (out.get(case) or {}).get('conf') == 'none':
+            _oc = out.get(case) or {}
+            if _oc.get('conf') == 'none':
+                md_retries.append(r)
+            elif (_oc.get('conf') == 'low' and not _oc.get('subdiv') and not _oc.get('deed_anchor_tried')
+                  and norm_folio(r.get('Folio') or r.get('folio') or '')):
+                # NEVER ANCHORED (2026-11-28): a 'low' chain no folio-carrying record could tie to its
+                # parcel gets ONE retry now that analyze() can anchor through the appraiser's deed
+                # book/page. deed_anchor_tried is stamped on the result, so it is not re-read nightly.
                 md_retries.append(r)
             elif has_duplicate_liens(out.get(case)) or clear_undocumented(out.get(case), case):
                 # traced before the one-instrument rule / the coverage record existed: the cached
@@ -2127,9 +2197,19 @@ def _run(a, ap):
                 _CLA.index_models(models)
             except Exception:
                 pass
-            res = analyze(models, folio, judg, ftype=_fc_type(case, r.get('case_type'), r.get('plaintiff') or ''), plaintiff=r.get('plaintiff') or '',
+            _an_kw = dict(ftype=_fc_type(case, r.get('case_type'), r.get('plaintiff') or ''), plaintiff=r.get('plaintiff') or '',
                           owner=_searched, case=case, co_owners=_co,
                           busiest=(_FILE_META.get('busiest') if a.models_file and _FILE_META.get('full') else None))
+            res = analyze(models, folio, judg, **_an_kw)
+            if norm_folio(folio) and not res.get('subdiv'):
+                # no record in the search carried the folio: try the appraiser's deed book/page anchor
+                _refs = r.get('sale_refs') or _pa_sale_refs(folio)
+                if _refs:
+                    _res2 = analyze(models, folio, judg, sale_refs=_refs, **_an_kw)
+                    if _res2.get('subdiv'):
+                        res = _res2
+                if _refs is not None:                       # the appraiser answered: do not ask again
+                    res['deed_anchor_tried'] = time.strftime('%Y-%m-%d')
             res['searched_as'] = _searched
             if _jsrc:
                 res['judgment_source'] = _jsrc          # 'court copy': equity_state.card reads it
