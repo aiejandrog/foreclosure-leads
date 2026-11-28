@@ -17,6 +17,7 @@ Pins:
     lead marked do-not-contact after the build, and a typed number saves n.phone and opens a normal
     card with that one number
 """
+import datetime as _dt
 import json
 import os
 import sys
@@ -38,8 +39,14 @@ def rec(name, ok, extra=''):
         FAILS.append(name)
 
 
+# Relative to the run date (2026-11-28): the fixture hard-coded a sale of 11/20/2026, which went
+# stale the day it passed and dropped the lead out of every dial lane -- a time bomb, not a regression.
+_AUC29 = (_dt.date.today() + _dt.timedelta(days=29)).strftime('%m/%d/%Y')
+_AUC220 = (_dt.date.today() + _dt.timedelta(days=220)).strftime('%m/%d/%Y')
+
+
 def lead(case, **kw):
-    d = {'case': case, 'county': 'MIAMI-DADE', 'st': 'FC', 'auction': '11/20/2026', 'days': 29,
+    d = {'case': case, 'county': 'MIAMI-DADE', 'st': 'FC', 'auction': _AUC29, 'days': 29,
          'tier': 'B', 'score': 50, 'value': 400000, 'owners': 'TEST OWNER ' + case,
          'oname': 'Test Owner', 'addr': '100 NW 1 ST, MIAMI, FL 33101', 'pkey': 'C' + case}
     d.update(kw)
@@ -52,7 +59,7 @@ NOPH = lead('2026-000102-CA-01')
 SIB = lead('2026-000103-CA-01', pkey='P1')                        # same person as PH, no number
 DNC = lead('2026-000104-CA-01', phones=['3055550104'], phdnc=[True], phsrc=['st'])
 STAY = lead('2026-000105-CA-01', saleBkAct=True)
-FAR = lead('2026-000106-CA-01', auction='06/01/2027', days=220)
+FAR = lead('2026-000106-CA-01', auction=_AUC220, days=220)
 VAC = lead('2026-000107-CA-01', vac=True)
 LP = lead('2026-000108-CA-01', st='LP', auction='', days=9999, filedDate='10/20/2026')
 SLIM = [PH, NOPH, SIB, DNC, STAY, FAR, VAC, LP]

@@ -16,6 +16,7 @@ Pins:
   - an empty / number-free clipboard saves nothing
   - back from Whitepages: the visibilitychange handler scrolls the searched card into view
 """
+import datetime as _dt
 import os
 import sys
 import tempfile
@@ -35,8 +36,14 @@ def rec(name, ok, extra=''):
         FAILS.append(name)
 
 
+# Relative to the run date (2026-11-28): the fixture hard-coded a sale of 11/20/2026, which went
+# stale the day it passed and dropped the lead out of every dial lane -- a time bomb, not a regression.
+_AUC29 = (_dt.date.today() + _dt.timedelta(days=29)).strftime('%m/%d/%Y')
+_AUC220 = (_dt.date.today() + _dt.timedelta(days=220)).strftime('%m/%d/%Y')
+
+
 def lead(case, **kw):
-    d = {'case': case, 'county': 'MIAMI-DADE', 'st': 'FC', 'auction': '11/20/2026', 'days': 29,
+    d = {'case': case, 'county': 'MIAMI-DADE', 'st': 'FC', 'auction': _AUC29, 'days': 29,
          'tier': 'B', 'score': 50, 'value': 400000, 'owners': 'TEST OWNER ' + case,
          'oname': 'Test Owner', 'addr': '100 NW 1 ST, MIAMI, FL 33101', 'pkey': 'C' + case}
     d.update(kw)

@@ -38,10 +38,15 @@ idx = cm.phone_index(slim, cm.lookup_hold_fn(slim, optouts, {}))
 src = open(os.path.join(repo, 'call_mode.py'), encoding='utf-8').read()
 def js_fn(name):
     m = re.search(r'\nfunction ' + name + r'\(.*?\n}\n', src, re.S); assert m, name; return m.group(0)
-gate = re.search(r"var _hs = (h\.h \|\| hardSuppressed\(r \|\| \{c:h\.c, p:\[h\.num\](?:, pcs:h\.pcs \|\| \[\])?\}\));", src)
+# _hs0 since the result card reuses the value (same expression); either name is the gate.
+gate = re.search(r"var _hs0? = (h\.h \|\| hardSuppressed\(r \|\| \{c:h\.c, p:\[h\.num\](?:, pcs:h\.pcs \|\| \[\])?\}\));", src)
 assert gate, 'lookup gate expression not found: patch not applied'
+# savedLookup (2026-11-19) reads numbers he typed into notes; the harness has none, so its two page
+# helpers are inert stubs here and the gate under test is unchanged.
+STUBS = 'function _flIndex(){return [];}\nfunction savedNums(){return [];}\n'
 js = ('var notes={}, _OPTPH=null, PHIDX=%s;\nfunction digitsOf(q){return String(q||"").replace(/\\D/g,"");}\n'
-      % json.dumps(idx)) + js_fn('optPhones') + js_fn('hardSuppressed') + js_fn('phLookup') + '''
+      % json.dumps(idx)) + js_fn('optPhones') + js_fn('hardSuppressed') + js_fn('_phIndexLookup') \
+     + js_fn('savedLookup') + js_fn('phLookup') + STUBS + '''
 var out = {};
 ["3055550101","3055550102","3055550103","3055550104","3055550105","3055550107","3055550108","3055550109","3055550111"].forEach(function(q){
   phLookup(q).forEach(function(h){ var r=null; var _hs = %s; out[h.c + (q.slice(-2)==="08"?"#2":"")] = {who:h.owner, links:!_hs, why:_hs}; });
