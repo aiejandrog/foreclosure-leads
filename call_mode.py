@@ -5868,6 +5868,18 @@ function isRecordedEquity(r){
   var c = r && r.eqc;
   return !!(c && !c.q && c.r && typeof c.rn === 'number' && c.rn > 0);
 }
+/* VERIFIED 30%+ (2026-11-28, Alejandro: "the name of the owner and the address is the only thing i need
+   and knowing if its a verified equity and has preferably more than 30% of equity completely deep dived
+   into whats owed"). Same verified test as Has equity (isEquity: a priced chain, net above zero), plus
+   net / value >= 30%. Net is the judgment-backed figure when quotable (eqc.n) or the recorded-debt net
+   (eqc.rn) otherwise; value is the card's own basis (eqc.b). Unknown never counts as 30%. */
+function _eqPct(r){
+  var c = r && r.eqc;
+  if(!c || !(c.b > 0)) return null;
+  var n = c.q ? c.n : (c.r ? c.rn : null);
+  return (typeof n === 'number') ? n / c.b : null;
+}
+function isEq30(r){ return isEquity(r) && (_eqPct(r) || 0) >= 0.30; }
 var LANES = [
   {k:'d3',     lbl:'3-DAY',             pred:isThreeDay, hide0:true},
   {k:'email',  lbl:'Emailed / replied', pred:isEmailFU,  hide0:true, ch:'email'},
@@ -7315,7 +7327,7 @@ function ownerLabel(r){
    dial row with that one number, so the card, the outcome screen, the cooldowns and
    hardSuppressed() all apply to it exactly as to a traced number. Nothing here dials a lead the
    build held: an unmarked coverage row is never offered. */
-var LKDONE = {}, LKSHOW = 200, LKEQ = false, LKSALE = false;
+var LKDONE = {}, LKSHOW = 200, LKEQ = false, LKSALE = false, LK30 = false;
 /* LKFOCUS: the list lead tapped last (its card has the gold border and the script drawer is filled
    for it). LKFROM: the lead opened from this list, so logging its call comes back here. LKDRAFT: what
    was typed in each box and not saved yet. All three are saved on this phone (_lkSaveState). */
@@ -7468,17 +7480,18 @@ function lookupList(){
      figure, which is not the Has equity lane: the 166 recorded-debt leads were missing from it. It now
      asks the lane's own question (isEquity: verified chain, net above zero), so what is under this
      button is exactly the verified-equity leads that still need a number. */
-  var nEq = all.filter(isEquity).length, nSoon = all.filter(_lkSoon).length;
-  var rows = LKSALE ? all.filter(_lkSoon) : LKEQ ? all.filter(isEquity) : all;
+  var nEq = all.filter(isEquity).length, nSoon = all.filter(_lkSoon).length, n30 = all.filter(isEq30).length;
+  var rows = LK30 ? all.filter(isEq30) : LKSALE ? all.filter(_lkSoon) : LKEQ ? all.filter(isEquity) : all;
   var head_ = '<div class="card"><b>&#128269; Find a number &middot; ' + all.length + '</b>'
             + '<div class="sub">Look up the owner on Whitepages and enter a number you trust. '
             + 'Recent filings can appear before a sale date or verified equity is available.</div>'
             + '<div class="sub">The call script at the bottom is for the lead you tapped last (gold border). '
             + 'After you log the call you come back here, to the next lead on this list.</div>'
             + '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'
-            + '<button class="lkf' + (LKEQ || LKSALE ? '' : ' on') + '" data-eq="0">All ' + all.length + '</button>'
-            + '<button class="lkf' + (LKSALE ? ' on' : '') + '" data-eq="2">Sale in 14 days ' + nSoon + '</button>'
-            + '<button class="lkf' + (LKEQ && !LKSALE ? ' on' : '') + '" data-eq="1">Has equity ' + nEq + '</button>'
+            + '<button class="lkf' + (LKEQ || LKSALE || LK30 ? '' : ' on') + '" data-eq="0">All ' + all.length + '</button>'
+            + '<button class="lkf' + (LK30 ? ' on' : '') + '" data-eq="3">&#9989; Verified 30%+ ' + n30 + '</button>'
+            + '<button class="lkf' + (LKSALE && !LK30 ? ' on' : '') + '" data-eq="2">Sale in 14 days ' + nSoon + '</button>'
+            + '<button class="lkf' + (LKEQ && !LKSALE && !LK30 ? ' on' : '') + '" data-eq="1">Has equity ' + nEq + '</button>'
             + '<button id="lkskipped" class="lkf' + (LKSKIPPED ? ' on' : '') + '">'
             + (LKSKIPPED ? 'Back to prospects' : 'Show skipped ' + lkSkippedRows().length) + '</button>'
             + '<button id="lkvacant" class="lkf' + (LKVACANT ? ' on' : '') + '">'
@@ -7698,7 +7711,7 @@ function _lkSaveState(){
   try{
     if(BLANE === '__lk') _LKY = window.scrollY || 0;
     localStorage.setItem(_LKK, JSON.stringify({d: new Date().toDateString(), ts: Date.now(),
-      on: BLANE === '__lk' ? 1 : 0, eq: LKEQ ? 1 : 0, sale: LKSALE ? 1 : 0, skipped:LKSKIPPED ? 1 : 0, vacant:LKVACANT ? 1 : 0, show: LKSHOW, f: LKFOCUS, from: LKFROM, y: _LKY, dr: LKDRAFT}));
+      on: BLANE === '__lk' ? 1 : 0, eq: LKEQ ? 1 : 0, e30: LK30 ? 1 : 0, sale: LKSALE ? 1 : 0, skipped:LKSKIPPED ? 1 : 0, vacant:LKVACANT ? 1 : 0, show: LKSHOW, f: LKFOCUS, from: LKFROM, y: _LKY, dr: LKDRAFT}));
   }catch(e){}
 }
 function _lkLoadState(){
@@ -7709,7 +7722,7 @@ function _lkLoadState(){
     Object.keys(s.dr).forEach(function(c){ var v = s.dr[c]; if(typeof v === 'string' && v && LKDRAFT[c] === undefined) LKDRAFT[c] = v.slice(0, 200); });
   }
   if(s.d !== new Date().toDateString()) return null;
-  LKEQ = s.eq === 1; LKSALE = s.sale === 1;
+  LKEQ = s.eq === 1; LKSALE = s.sale === 1; LK30 = s.e30 === 1;
   LKSKIPPED = s.skipped === 1; LKVACANT = s.vacant === 1 && !LKSKIPPED;
   if(typeof s.show === 'number' && s.show >= 200) LKSHOW = Math.min(s.show, 5000);
   if(typeof s.f === 'string') LKFOCUS = s.f;
@@ -12433,7 +12446,7 @@ function wire(){
       BLANE = '__lk'; i=0; render(); _lkScroll(true); };
   });
   Array.prototype.forEach.call(document.querySelectorAll('button.lkf'), function(b){
-    b.onclick=function(){ var v = b.getAttribute('data-eq'); LKEQ = v === '1'; LKSALE = v === '2'; LKSKIPPED = false; LKVACANT = false; LKSHOW = 200; render(); _lkSaveState(); };
+    b.onclick=function(){ var v = b.getAttribute('data-eq'); LKEQ = v === '1'; LKSALE = v === '2'; LK30 = v === '3'; LKSKIPPED = false; LKVACANT = false; LKSHOW = 200; render(); _lkSaveState(); };
   });
   if($('lkskipped')) $('lkskipped').onclick = function(){
     LKSKIPPED = !LKSKIPPED; LKVACANT = false; LKSHOW = 200; LKFOCUS = null; render(); _lkSaveState();
@@ -12799,7 +12812,7 @@ function flOpen(e){
   }
   if(st.k === 'lk'){
     try{ document.getElementById('sheet').classList.remove('hid'); }catch(_e){}
-    _SIDEUP = null; LKFROM = null; LKEQ = false; LKSALE = false; LKFOCUS = e.c;
+    _SIDEUP = null; LKFROM = null; LKEQ = false; LKSALE = false; LK30 = false; LKFOCUS = e.c;
     var L = lkSorted(), at = -1;
     for(var k = 0; k < L.length; k++) if(L[k].c === e.c){ at = k; break; }
     if(at < 0){ flDetail(e); return; }
