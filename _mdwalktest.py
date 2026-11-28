@@ -111,10 +111,19 @@ rec('2e: closed and non-foreclosure cases are counted, not returned', rep['found
 pull = make_pull(COURT, fail={105: 2})
 new, state, rep = W.walk(HELD, {}, fwd=3, back=0, pull=pull, pause=0, kind_of=KIND, say=lambda *a: None)
 rec('2f: a failed lookup is retried, never skipped past', pull.log[:4] == [104, 105, 105, 105] and 105 in [int(r['case'][5:11]) for r in new], pull.log)
+# 2g (rewritten 2026-11-28): ONE number that always fails while its neighbor answers is a poison case,
+# not a down court -- the live 2026-011956-CA-01 froze the walk this way every night. It is skipped and
+# recorded. A court that fails on the neighbor too still stops the run with the cursor on the failure.
 pull = make_pull(COURT, fail={105})
 new, state, rep = W.walk(HELD, {}, fwd=10, back=5, pull=pull, pause=0, kind_of=KIND, say=lambda *a: None)
-rec('2g: an unreachable court stops the run and the cursor stays on the failing case',
-    rep['unreachable'] is True and state['2026']['fwd'] == 105 and pull.log.count(105) == W.STOP_ERRORS and 99 not in pull.log, (rep, state))
+rec('2g: a single always-failing number with an answering neighbor is skipped and recorded, not "unreachable"',
+    rep['unreachable'] is False and 105 in state['2026'].get('poison', []) and pull.log.count(105) == W.STOP_ERRORS
+    and state['2026']['fwd'] > 105, (rep, state))
+pull = make_pull(COURT, fail={s: 99 for s in range(100, 140)})
+new, state, rep = W.walk(HELD, {}, fwd=10, back=5, pull=pull, pause=0, kind_of=KIND, say=lambda *a: None)
+rec('2g2: a court failing on the neighbor too stops the run and the cursor stays on the failing case',
+    rep['unreachable'] is True and state['2026']['fwd'] == 104 and not state['2026'].get('poison')
+    and 99 not in pull.log, (rep, state))
 W.FRONTIER_RUN = orig
 
 pull = make_pull(COURT)

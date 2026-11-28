@@ -187,14 +187,41 @@ def walk(rows, state, fwd=400, back=600, year=YEAR, pull=None, pause=PAUSE_S, ki
                     rep['closed'] += 1
         return st
 
+    # A POISON NUMBER IS NOT A DOWN COURT (2026-11-28). One case, 2026-011956-CA-01, makes the clerk's
+    # server hang (read timeout every time) while every number around it answers. The walk retried that
+    # ONE number 6 times, declared the court unreachable and stopped -- at the same cursor every night,
+    # so the backfill froze and every refresh since 11-25 ended DEGRADED (rc=7). After STOP_ERRORS on a
+    # single number, ask its NEIGHBOR: if the neighbor answers, the court is up and only this number is
+    # bad -- record it under 'poison' (audit trail, cursors-only file) and step past it. If the neighbor
+    # fails too, the court really is unreachable and the walk stops exactly as before.
+    poison = cur.setdefault('poison', [])
+    rep['poisoned'] = 0
+
+    def _neighbor_answers(seq):
+        st2, _j = lookup(case_no(year, seq), pull)
+        if pause:
+            time.sleep(pause)
+        return st2 != 'error'
+
     unknown_run = errs = 0
     n = 0
     while n < fwd:
+        if cur['fwd'] in poison:
+            cur['fwd'] += 1
+            continue
         st = one(cur['fwd'])
         if st == 'error':
             errs += 1
             rep['errors'] += 1
             if errs >= STOP_ERRORS:
+                if _neighbor_answers(cur['fwd'] + 1):
+                    poison.append(cur['fwd'])
+                    rep['poisoned'] += 1
+                    say('md_case_walk: %s hangs the court on every try while its neighbor answers -- '
+                        'skipped as a poison number' % case_no(year, cur['fwd']))
+                    cur['fwd'] += 1
+                    errs = 0
+                    continue
                 rep['unreachable'] = True
                 return out, state, rep
             continue                                    # same number again: never skip past a failure
@@ -208,11 +235,22 @@ def walk(rows, state, fwd=400, back=600, year=YEAR, pull=None, pause=PAUSE_S, ki
             break
     n = errs = 0
     while n < back and cur['back'] >= 1:
+        if cur['back'] in poison:
+            cur['back'] -= 1
+            continue
         st = one(cur['back'])
         if st == 'error':
             errs += 1
             rep['errors'] += 1
             if errs >= STOP_ERRORS:
+                if cur['back'] > 1 and _neighbor_answers(cur['back'] - 1):
+                    poison.append(cur['back'])
+                    rep['poisoned'] += 1
+                    say('md_case_walk: %s hangs the court on every try while its neighbor answers -- '
+                        'skipped as a poison number' % case_no(year, cur['back']))
+                    cur['back'] -= 1
+                    errs = 0
+                    continue
                 rep['unreachable'] = True
                 return out, state, rep
             continue
