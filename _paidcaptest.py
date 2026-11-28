@@ -325,8 +325,10 @@ check('run_documents.mint_token wraps the ladder\'s paid solver in the monthly g
 # ---- 9. the nightly line ---------------------------------------------------------------------------
 bat = open(os.path.join(HERE, 'refresh-dealflow.bat'), encoding='utf-8', errors='replace').read()
 rl = [ln for ln in bat.splitlines() if ln.startswith('python -u records_liens.py')]
-check('refresh-dealflow.bat: the nightly records_liens line carries --max-spend 0.50',
-      len(rl) == 1 and '--max-spend 0.50' in rl[0] and '--spend-ledger' not in rl[0], rl)
+# 2026-11-24 (65d0ca5, Alejandro): the nightly cap went 0.50 -> 2.00 to drain the Miami-Dade backlog;
+# the shared monthly paid-reads ledger still bounds every solve, which the checks above prove.
+check('refresh-dealflow.bat: the nightly records_liens line carries --max-spend 2.00',
+      len(rl) == 1 and '--max-spend 2.00' in rl[0] and '--spend-ledger' not in rl[0], rl)
 
 # ---- 10. debit(): the check and the count are ONE locked step ------------------------------------
 fresh(cap='0.01')

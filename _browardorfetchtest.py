@@ -449,7 +449,9 @@ class WireTests(unittest.TestCase):
         self.assertLess(i_scrape, i_fetch)
         self.assertLess(i_fetch, i_feed)
         self.assertLess(i_feed, i_next)
-        window = bat[i_fetch:i_next]
+        # The window ends after the FEED's own errorlevel line: the [1f] sale-history prime added
+        # 2026-11-22 sits between feed and gen_cases_qs with an errorlevel guard of its own.
+        window = bat[i_fetch:bat.index(chr(10), bat.index('if errorlevel 1', i_feed))]
         self.assertEqual(window.count('if errorlevel 1'), 2)
         self.assertIn('DEALFLOW_BROWARD_OR_FEED=1', bat)
 

@@ -568,6 +568,47 @@ def _patch_county(county, path, cache, clerk_budget, verbose):
     return n
 
 
+def _md_pagis_fallback(r):
+    """The county parcel layer by FULL owner name, for a Miami-Dade auction stub the owner-search rung
+    missed (2026-11-28). Measured that night: 189 of 358 Miami-Dade auction leads had no folio and no
+    address; the owner-search rung placed 10. 89 of the misses carried their owner only in owner_clean,
+    which that rung never reads. Same rule fl_lp/palmbeach_resolve.resolve_pagis_name grades the lis
+    pendens rows with, and only its HIGH grade is taken here: exactly ONE parcel in the county carries
+    every token of the name AND the state roll shows homestead there (or the owner's tax mailing
+    address is that parcel). Two parcels, absentee, unknown -> nothing is taken; this module's
+    never-guess rule (the Milouse class) stands. Returns resolve_case's shape, or None."""
+    try:
+        import sys as _sys
+        _p = os.path.join(HERE, 'fl_lp')
+        if _p not in _sys.path:
+            _sys.path.insert(0, _p)
+        import palmbeach_resolve as _PR
+    except Exception:
+        return None
+    names = []
+    for last, first in people_from(r.get('defendants') or ''):
+        if last and first:
+            names.append('%s, %s' % (last, first))
+    oc = ' '.join(str(r.get('owner_clean') or '').split())
+    if oc and not any(oc.upper().replace(',', '') in n.upper().replace(',', '') for n in names):
+        names.append(oc)
+    if not names:
+        return None
+    try:
+        row = _PR.resolve_pagis_name({'case': r.get('Case #') or ''}, names)
+    except Exception:
+        return None
+    if not row or row.get('confidence') != 'high' or not row.get('folio'):
+        return None
+    folio = re.sub(r'\D', '', str(row['folio']))
+    _, info = _legal_of('MIAMI-DADE', folio)
+    if not info or not info.get('market_value'):
+        return None
+    addr = ', '.join(x for x in (row.get('addr'), row.get('city'),
+                                 ('FL ' + row['zip']) if row.get('zip') else 'FL') if x)
+    return {'folio': folio, 'how': 'pagis-name-high', 'addr': addr, 'info': info}
+
+
 def _patch_md(cache, verbose):
     """Miami-Dade rows live in leads_final.json (its own shape). Patch the fields the board
     mapping reads (market_value/warning/Address/...), leave tier/score for the nightly to
@@ -590,17 +631,31 @@ def _patch_md(cache, verbose):
             continue
         held = _on_legacy(e, r.get('Folio')) and r.get('Folio')    # the untrusted pick is on the row
         if isinstance(e, dict) and e.get('miss') and _fresh_miss(e):
-            continue
-        if _trusted(e):
+            # A fresh miss from the owner-search rung waits a week -- but the county-parcel-layer
+            # rung (2026-11-28) gets ONE try first, since it is a different search over current data.
+            if e.get('pagis_tried'):
+                continue
+            res = _md_pagis_fallback(r)
+            e['pagis_tried'] = datetime.date.today().isoformat()
+            if res:
+                cache[case] = {'folio': res['folio'], 'county': 'MIAMI-DADE', 'how': res['how'],
+                               'rule': RULE, 'when': datetime.date.today().isoformat()}
+            _save_cache(cache)
+            if not res:
+                continue
+        elif _trusted(e):
             res = {'folio': e['folio'], 'how': e.get('how', 'cache'), 'addr': ''}
             _, info = _legal_of('MIAMI-DADE', e['folio'])
             res['info'] = info
         else:
             res = resolve_case('MIAMI-DADE', case, r.get('plaintiff') or '',
                                r.get('defendants') or '', verbose)
+            if not res:
+                res = _md_pagis_fallback(r)
             cache[case] = ({'folio': res['folio'], 'county': 'MIAMI-DADE', 'how': res['how'],
                             'rule': RULE, 'when': datetime.date.today().isoformat()} if res
-                           else {'miss': True, 'county': 'MIAMI-DADE',
+                           else {'miss': True, 'county': 'MIAMI-DADE', 'pagis_tried':
+                                 datetime.date.today().isoformat(),
                                  'when': datetime.date.today().isoformat()})
             _save_cache(cache)
         info = (res or {}).get('info')
