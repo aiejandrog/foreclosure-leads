@@ -523,6 +523,7 @@ def boom(*a, **k):
 
 
 B_HERE, B.HERE = B.HERE, LD                                     # no lp_leads.json fold-in from the checkout
+PB_HERE, PBL.HERE = PBL.HERE, LD    # same for Palm Beach: its lp_leads.json fold-in (11-16) read the checkout's 592 real rows
 B.start_session = B.search_docs = PBL.start_session = PBL.search = PBL.show_captcha = boom
 for mod, stem in ((B, 'broward'), (PBL, 'palmbeach')):
     mod.OUT, mod.LEADS = os.path.join(LD, stem + '_liens.json'), os.path.join(LD, stem + '_leads.json')
@@ -532,7 +533,7 @@ for mod, stem in ((B, 'broward'), (PBL, 'palmbeach')):
     finally:
         sys.argv = argv
         mod.OUT, mod.LEADS = mod.OUT0, mod.LEADS0
-B.HERE, C.live_ok = B_HERE, real_live
+B.HERE, PBL.HERE, C.live_ok = B_HERE, PB_HERE, real_live
 got = {i['case']: i for i in items()}
 rec('--queue-only puts the leads only the browser can read on the list, searching nothing',
     got.get(BW4, {}).get('status') == 'pending' and got[BW4]['searches'] == [{'kind': 'defendant', 'q': 'SAMPLE, PETER'}]

@@ -1861,6 +1861,19 @@ def _run(a, ap):
         # $0 re-reads first; a chain flagged for a wider search pays, so it waits with the untokened
         picked.sort(key=lambda r: (r.get('owner_clean', '') or '').strip() not in qs_cache
                     or bool((out.get(r.get('Case #', '')) or {}).get('wider_repull')))
+    # PEOPLE WITH A PARCEL FIRST, COMPANIES LAST (2026-11-28). The 11-28 nightly spent 84 minutes and
+    # most of the month's captcha budget on the newest filings, and ~120 of its first 145 searches were
+    # LLC / Inc / association defendants that came back "no records / blocked" -- which is never marked,
+    # so the same companies led the queue again the next night. Nothing is skipped: this is a STABLE
+    # reorder inside the same --limit, so a company still gets its search when budget remains, and every
+    # unread lead still goes to the browser queue. A person who owns the parcel and a folio to anchor the
+    # chain to is what the equity verdict needs, so they spend the budget first.
+    _ENT_RE = re.compile(r'\b(LLC|L\.L\.C|INC|CORP|CORPORATION|CO|LTD|LP|LLP|PLLC|TRUST|TRUSTEE|BANK|'
+                         r'ASSOCIATION|ASSN|ASSOC|CONDOMINIUM|CONDO|HOLDINGS|PROPERTIES|INVESTMENTS|'
+                         r'GROUP|PARTNERS|FUND|CAPITAL|VENTURES|ESTATES|HOMEOWNERS)\b', re.I)
+    if not a.case and not a.repull and not a.reanalyze:     # --repull keeps its own $0-first order
+        picked.sort(key=lambda _r: (bool(_ENT_RE.search(str(_r.get('owner_clean', '') or ''))),
+                                    not str(_r.get('Folio') or _r.get('folio') or '').strip()))
     if a.limit: picked = picked[:a.limit]
     # append retries AFTER the fresh cap so new leads always win the budget
     if md_retries:
