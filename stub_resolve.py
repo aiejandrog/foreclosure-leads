@@ -626,8 +626,11 @@ def _patch_md(cache, verbose):
         if not case:
             continue
         e = cache.get(case)
-        if 'parcel not linked' not in (r.get('warning') or '') and not (
-                _on_legacy(e, r.get('Folio'))):
+        # A BLANK FOLIO IS A STUB WHATEVER THE WARNING SAYS (2026-11-28). 36 of the 189 parcel-less
+        # Miami-Dade auction rows carried another warning (judgment not posted, etc.) instead of
+        # 'parcel not linked', so this filter never looked at them.
+        if ('parcel not linked' not in (r.get('warning') or '') and not _on_legacy(e, r.get('Folio'))
+                and str(r.get('Folio') or '').strip()):
             continue
         held = _on_legacy(e, r.get('Folio')) and r.get('Folio')    # the untrusted pick is on the row
         if isinstance(e, dict) and e.get('miss') and _fresh_miss(e):

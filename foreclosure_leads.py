@@ -3976,29 +3976,74 @@ def make_tracker(leads):
         try: _replies_raw = json.load(open(_rf, encoding='utf-8')) or {}
         except Exception: _replies_raw = {}
     _RP_KEEP = ('stop', 'when', 'n', 'src', 'subject', 'excerpt', 'note', 'checked', 'via')
+    _RP_EMAIL_RE = re.compile(r'[\w.+-]*@[\w.-]*')
     _rp_by_email = {}
     for _sr in slim:
         for _se in (_sr.get('emails') or []):
             _rp_by_email.setdefault(str(_se).strip().lower(), []).append(str(_sr.get('case') or ''))
     _replies, _rp_unresolved = {}, 0
+    # RESOLVE THROUGH THE SEND LEDGER TOO, AND NEVER DROP A REPLY (2026-11-28, Alejandro: "the wrote back
+    # tab is so false"). An '@email' reply used to resolve ONLY through the address on the lead's board
+    # row, so a reply to an address the row no longer carries (a Whitepages capture, an old skip-trace
+    # hit) or from a lead that has since left the board (sale passed, dismissed, aged out) was counted
+    # and thrown away -- 12 of them on 11-28. Now: (1) the row's own addresses, (2) the bridge's send
+    # ledger (mail_sent.json: which case each address was mailed FOR), and anything whose case is not
+    # on the board goes to _replies_off -- its own list, text sealed exactly like REPLIES, shown in the
+    # Reply inbox under "lead no longer on the board". No address is ever published either way.
+    _slim_cases = {str(_sr.get('case') or '') for _sr in slim if _sr.get('case')}
+    _rp_ledger = {}
+    try:
+        _ms_raw = json.load(open(os.path.join(HERE, 'mail_sent.json'), encoding='utf-8'))
+        _ms_rows = _ms_raw if isinstance(_ms_raw, list) else (_ms_raw.get('rows') or _ms_raw.get('sent') or [])
+        for _mr in _ms_rows:
+            if not isinstance(_mr, dict) or _mr.get('error') or _mr.get('test'):
+                continue
+            _mto_a, _mc = str(_mr.get('to') or '').strip().lower(), str(_mr.get('case') or '').strip()
+            if '@' in _mto_a and _mc:
+                _lst = _rp_ledger.setdefault(_mto_a, [])
+                if _mc not in _lst:
+                    _lst.append(_mc)                     # ledger order: the latest case mailed is last
+    except Exception:
+        _rp_ledger = {}
+    _replies_off, _off_cases = [], set()
+
+    def _rp_offboard(_case, _rec):
+        _case = str(_case or '')
+        if _case and _case in _off_cases:
+            return
+        if _case:
+            _off_cases.add(_case)
+        _replies_off.append(dict(_rec, id='o%d' % (len(_replies_off) + 1), case=_case))
     for _k, _v in (_replies_raw.items() if isinstance(_replies_raw, dict) else []):
         if not isinstance(_v, dict):
             continue
         # An excerpt is the owner's own words, and a reply chain quotes its own headers, so the
         # body carries addresses even after the 'email' field is dropped. Redact them: the operator
         # needs to read what the person SAID, never their address, and this text ships plaintext.
-        _slim_v = {f: (_EMAIL_RE.sub('[email]', str(_v[f])) if isinstance(_v[f], str) else _v[f])
+        # _RP_EMAIL_RE, not _EMAIL_RE (2026-11-28): the excerpt is CAPPED, so an address cut off at the
+        # cap ("name1234@gmail.") has no full domain and slipped past the strict pattern. Anything
+        # glued to an '@' is an address here -- there is no reason for an owner's '@' to survive.
+        _slim_v = {f: (_RP_EMAIL_RE.sub('[email]', str(_v[f])) if isinstance(_v[f], str) else _v[f])
                    for f in _RP_KEEP if f in _v}
         if str(_k).startswith('@'):
-            _hit = _rp_by_email.get(str(_k)[1:].strip().lower()) or []
+            _addr = str(_k)[1:].strip().lower()
+            _hit = _rp_by_email.get(_addr) or []
             if not _hit:
-                _rp_unresolved += 1
-                continue
+                _led = _rp_ledger.get(_addr) or []
+                _hit = [_lc for _lc in _led if _lc in _slim_cases]
+                if not _hit:
+                    _rp_unresolved += 1
+                    _rp_offboard(_led[-1] if _led else '', _slim_v)
+                    continue
             for _hc in _hit:
                 if _hc and _hc not in _replies:
                     _replies[_hc] = dict(_slim_v)
-        else:
+        elif str(_k) in _slim_cases:
             _replies[_k] = _slim_v
+        else:
+            _rp_offboard(_k, _slim_v)
+    # an off-board entry whose case DID land on the board through another key is not off-board
+    _replies_off = [_o for _o in _replies_off if not (_o.get('case') and _o['case'] in _replies)]
     _rp_leaked = [k for k in _replies if '@' in str(k)]
     if _rp_leaked:
         raise SystemExit('docs/index.html: %d reply key(s) still carry an email address and would be '
@@ -4017,12 +4062,20 @@ def make_tracker(leads):
     _rp_js_pub = _esc_json({_c: {_f: _x for _f, _x in _v.items() if _f not in _RP_SEALED}
                             for _c, _v in _replies.items()})
     tpl = tpl.replace('__REPLIES__', _rp_js_full)
+    _side_ro = {_o['id']: {_f: _o[_f] for _f in _RP_SEALED if _o.get(_f)} for _o in _replies_off}
+    _side_ro = {_i: _d for _i, _d in _side_ro.items() if _d}
+    _ro_js_full = _esc_json(_replies_off)
+    _ro_js_pub = _esc_json([{_f: _x for _f, _x in _o.items() if _f not in _RP_SEALED} for _o in _replies_off])
+    tpl = tpl.replace('__REPLIES_OFF__', _ro_js_full)
+    if _replies_off:
+        print(f'replies: {len(_replies_off)} reply/replies from leads no longer on the board kept in the '
+              f'Reply inbox (text sealed; no address published)')
     if _replies:
         print(f'replies: {len(_replies)} owner reply/replies merged '
               f'({len(_side_rp)} with text sealed inside the encrypted payload)')
     if _rp_unresolved:
         print(f'replies: {_rp_unresolved} email-keyed reply/replies match no lead on the board — '
-              f'not baked (their addresses are never published).')
+              f'kept as off-board replies (their addresses are never published).')
 
     # ---- SERVER SEND LEDGER -------------------------------------------------------------------
     # mail_sent.json is the bridge's record of confirmed SMTP deliveries. Until now the BOARD never
@@ -4365,7 +4418,7 @@ def make_tracker(leads):
         # ship in the clear (see _side_rp above). _applyPayload() in the template unwraps both shapes,
         # so an older cached page holding a plain array still opens.
         _payload = json.dumps(_encrypt_multi(
-            json.dumps({'rows': slim, 'side': dict({'rp': _side_rp, 'dw': _side_dw}, **_footprint.sealed_side())}), codes))
+            json.dumps({'rows': slim, 'side': dict({'rp': _side_rp, 'ro': _side_ro, 'dw': _side_dw}, **_footprint.sealed_side())}), codes))
     else:
         # phsrc joins the strip for the same reason phdnc is here: with `phones` gone it describes
         # nothing, and "this lead had two household numbers" is still a fact about a real household
@@ -4435,7 +4488,8 @@ def make_tracker(leads):
     # machine). Each blob is one unique substituted JSON string, so an exact-count check is a real
     # assertion that the swap hit the ledger and nothing else.
     _pub = tpl
-    for _full_js, _pub_js, _what in ((_rp_js_full, _rp_js_pub, 'REPLIES'), (_dd_js_full, _dd_js_pub, 'SERVER_DEADS')):
+    for _full_js, _pub_js, _what in ((_rp_js_full, _rp_js_pub, 'REPLIES'), (_ro_js_full, _ro_js_pub, 'REPLIES_OFF'),
+                                     (_dd_js_full, _dd_js_pub, 'SERVER_DEADS')):
         if _full_js == _pub_js:
             continue
         if _pub.count(_full_js) != 1:
@@ -4447,6 +4501,7 @@ def make_tracker(leads):
     # against the finished bytes. The encrypted payload is base64, so a hit here means real owner
     # text is sitting in the clear on a page that gets committed to a public repo.
     _sealed_txt = [str(_x) for _v in _side_rp.values() for _x in _v.values() if _x] + \
+                  [str(_x) for _v in _side_ro.values() for _x in _v.values() if _x] + \
                   [str(_x) for _x in _side_dw.values() if _x]
     _leaked_txt = [_t for _t in _sealed_txt if len(_t) >= 12 and _t in _page]
     if _leaked_txt:

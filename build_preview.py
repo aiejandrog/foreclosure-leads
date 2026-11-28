@@ -110,7 +110,7 @@ for _f in FAKE:
 # the raw string. Quoting one like the other is a syntax error that kills the page just as dead as
 # the missing substitution did -- check the template, do not assume.
 PREVIEW_EMPTY = {
-    '__OPTOUTS__': '[]', '__REPLIES__': '{}', '__MAILLOG__': '{}', '__MAILTO__': '{}',
+    '__OPTOUTS__': '[]', '__REPLIES__': '{}', '__REPLIES_OFF__': '[]', '__MAILLOG__': '{}', '__MAILTO__': '{}',
     '__TEXTLOG__': '{}', '__TEXTPERSON__': '{}', '__DEADS__': '[]', '__ZIPCENT__': '{}',
     '__BUILT__': 'preview', '__BUILTAT__': '2026-07-14T12:00',
 }

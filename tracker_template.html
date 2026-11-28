@@ -2489,6 +2489,10 @@ const ZIP_CENT = (function(){ try { return __ZIPCENT__; } catch(e){ return {}; }
 // Empty until gmail.key exists — and an empty table honestly renders "awaiting reply" everywhere
 // rather than inventing a status we have not observed.
 const REPLIES = (function(){ try { return __REPLIES__; } catch(e){ return {}; } })();
+/* REPLIES FROM LEADS NO LONGER ON THE BOARD (2026-11-28). [{id, case, when, stop, n, checked, src}] -- the
+   reply text (subject/excerpt/note) rides sealed in the payload (side.ro) and is merged by _applyPayload on
+   unlock, exactly like REPLIES. Never an address. Shown in the Reply inbox under its own heading. */
+const REPLIES_OFF = (function(){ try { return __REPLIES_OFF__; } catch(e){ return []; } })();
 /* ---- SERVER SEND LEDGER ------------------------------------------------------------------------
    Baked from mail_sent.json — the send bridge's record of CONFIRMED SMTP deliveries.
      MAILLOG: case  -> {n: confirmed sends, last: newest send, epoch ms}
@@ -12565,9 +12569,35 @@ function _replyList(){
   });
   return out;
 }
+/* Replies from leads that have LEFT the board (sale passed, dismissed, aged out). Still a person who wrote
+   back -- the case number opens the court record, and a STOP stays a STOP. Newest first. */
+function _replyOffList(){
+  var out = (typeof REPLIES_OFF !== 'undefined' && Array.isArray(REPLIES_OFF)) ? REPLIES_OFF.slice() : [];
+  out.sort(function(a, b){
+    if(!!b.stop !== !!a.stop) return (b.stop?1:0) - (a.stop?1:0);
+    return (+new Date(b.when || 0) || 0) - (+new Date(a.when || 0) || 0);
+  });
+  return out;
+}
 function genReplyInbox(){
   var list = _replyList();
-  var stops = list.filter(function(x){return x.rep.stop;}).length;
+  var offList = _replyOffList();
+  var stops = list.filter(function(x){return x.rep.stop;}).length
+            + offList.filter(function(o){ return o && o.stop; }).length;
+  var offHtml = !offList.length ? '' :
+    '<h2 style="font:800 15px \'Segoe UI\',Arial,sans-serif;margin:22px 0 10px;color:#5b6472">'
+    + 'Wrote back &mdash; lead no longer on the board (' + offList.length + ')</h2>'
+    + offList.map(function(o){
+        var w = o.when ? new Date(o.when) : null;
+        var ws = (w && !isNaN(+w)) ? w.toLocaleDateString() : '';
+        return '<div class="rbcard'+(o.stop?' stop':'')+'" style="border-left-color:'+(o.stop?'#8a1c1c':'#8a94a8')+'">'
+          + (o.stop ? '<div class="rbstop">&#9940; STOP REQUEST &mdash; already on the opt-out ledger. Nothing more to do.</div>' : '')
+          + '<div class="rbtop"><div><div class="rbname">'+(o.case ? 'Case '+esc(o.case) : 'Case not matched')+'</div>'
+          +   '<div class="rbaddr">'+(ws ? 'Wrote back '+esc(ws) : '')+(o.n > 1 ? ' &middot; '+esc(String(o.n))+' messages' : '')+'</div></div>'
+          +   '<div style="text-align:right"><div class="rbsrc">&#9993; detected in inbox</div></div></div>'
+          + ((o.excerpt || o.subject) ? '<div class="rbnote">'+esc(String(o.excerpt || o.subject).slice(0,240))+'</div>' : '')
+          + '</div>';
+      }).join('');
   function card(x){
     var r = x.r, rep = x.rep, chip = _urgencyChip(r.days);
     var ph = (r.phones||[]).filter(function(p,i){ return p && !((r.phdnc||[])[i]); })[0] || '';
@@ -12616,10 +12646,11 @@ function genReplyInbox(){
     + '</style>'
     + '<div class="rb"><div class="rbh"><h1>&#9993; Reply inbox</h1>'
     +   '<div class="s">'+list.length+' owner'+(list.length===1?'':'s')+' wrote back'
+    +   (offList.length?' &middot; '+offList.length+' more from leads no longer on the board':'')
     +   (stops?' &middot; <b style="color:#8a1c1c">'+stops+' contain a STOP request</b>':'')
     +   ' &middot; STOP requests first, then soonest sale</div></div>'
-    + (list.length ? list.map(card).join('')
-        : '<div class="rbempty"><b>Nobody has written back yet.</b>'
+    + (list.length ? list.map(card).join('') + offHtml
+        : offList.length ? offHtml : '<div class="rbempty"><b>Nobody has written back yet.</b>'
           + 'When an owner replies, flag it from their call sheet and they land here at the top of your day.<br><br>'
           + 'A reply is the warmest signal on the board — it outranks every score and tier.</div>')
     + '<div class="rbhow"><b>Two ways this fills up.</b> '
@@ -20506,6 +20537,8 @@ function _applyPayload(pl){
   try{
     const rp = side.rp || {};
     Object.keys(rp).forEach(c => { if(REPLIES && REPLIES[c]) Object.assign(REPLIES[c], rp[c]); });
+    const ro = side.ro || {};
+    (REPLIES_OFF || []).forEach(o => { if(o && ro[o.id]) Object.assign(o, ro[o.id]); });
     const dw = side.dw || {};
     Object.keys(dw).forEach(c => { if(SERVER_DEADS && SERVER_DEADS[c]) SERVER_DEADS[c].why = dw[c]; });
     if(Object.keys(dw).length) _applyServerDeadNotes();   // the reason only exists now — seed the note

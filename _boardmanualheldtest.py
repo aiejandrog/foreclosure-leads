@@ -99,7 +99,7 @@ def build_fixture():
                               encoding='utf-8').read(),
                               '2026-11-08 12:00')
     tpl = tpl.replace('__MOTIONJS__', F._motion_js())
-    for t, v in {'__OPTOUTS__': '[]', '__REPLIES__': '{}', '__MAILLOG__': '{}', '__MAILTO__': '{}',
+    for t, v in {'__OPTOUTS__': '[]', '__REPLIES__': '{}', '__REPLIES_OFF__': '[]', '__MAILLOG__': '{}', '__MAILTO__': '{}',
                  '__TEXTLOG__': '{}', '__TEXTPERSON__': '{}', '__DEADS__': '{}', '__ZIPCENT__': '{}',
                  '__BUILT__': 'test', '__BUILTAT__': '2026-11-08T12:00',
                  '__IDENT_EN__': F._esc_js(disclaimer.identity('en', as_html=False)),
