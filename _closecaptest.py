@@ -22,6 +22,12 @@ rec('first and second asks pass untouched', S.close_cap(L, [], NO) == L and S.cl
 rec('the third ask is cut, the answer half stays', S.close_cap(L, A2, NO) == "I get it, you're not up for a long talk.")
 rec('a pure-close line becomes the walk-away', 'Save my number' in S.close_cap("Would later today or first thing tomorrow work better?", A2, NO))
 rec('a yes or a time from them un-retires the close', S.close_cap(L, A2, ["THEM: okay tomorrow works"]) == L)
+# 11-29 audit: ai_line passed the transcript as one joined string, so the yes was never seen.
+rec('a one-mic ("?") yes also un-retires the close', S.close_cap(L, A2, ["?: yes tomorrow works"]) == L)
+rec('a caller row never counts as their yes', S.close_cap(L, A2, ["THEM: no", "CALLER: okay tomorrow"]) != L)
+src = open(os.path.join(HERE, 'call_coach_server.py'), encoding='utf-8').read()
+rec('ai_line hands close_cap the labelled rows, not the joined string',
+    re.search(r'close_cap\(res\["line"\], asked, _convo\)', src) is None and 'close_cap(res["line"], asked, [r for r in rows' in src)
 rec('a line with no close is never touched', S.close_cap("Keep him. Who is talking to the bank?", A2, NO) == "Keep him. Who is talking to the bank?")
 rec('"what time are you available tomorrow" counts as the same close',
     S.close_cap("Fine. What time are you available tomorrow?", A2, NO) != "Fine. What time are you available tomorrow?")

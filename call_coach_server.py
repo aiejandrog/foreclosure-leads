@@ -960,7 +960,8 @@ def close_cap(line, asked, convo):
     prior = sum(1 for a in (asked or []) if _CLOSE_RX.search(str(a)))
     if prior < 2:
         return line
-    them = [c.split(": ", 1)[1] for c in (convo or []) if str(c).startswith("THEM")]
+    # rows are "THEM: ..." or "?: ..." (one mic); read-backs were already relabelled CALLER
+    them = [c.split(": ", 1)[1] for c in (convo or []) if str(c).startswith(("THEM: ", "?: "))]
     if them and _YES_RX.search(them[-1]):
         return line                                     # they finally gave a yes or a time: close away
     kept = [t for t in re.split(r"(?<=[.?!])\s+", line.strip()) if t and not _CLOSE_RX.search(t)]
@@ -1718,7 +1719,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         res["line"] = one_question(res["line"])
     # THE CLOSE IS ASKED TWICE, THEN RETIRED (11-20). Code, not prompt: the model kept appending it.
     if res and res.get("line"):
-        _capped = close_cap(res["line"], asked, _convo)
+        _capped = close_cap(res["line"], asked, [r for r in rows if not r.startswith("CALLER")])
         if _capped != res["line"]:
             res["line"] = _capped
             st["closecap"] = 1
