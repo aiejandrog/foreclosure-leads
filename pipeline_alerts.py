@@ -1529,13 +1529,34 @@ def refresh_flag_signal(repo, now=None):
     return out
 
 
+def _progress_alive(now=None, max_age_s=1800):
+    """True when refresh_progress.json shows a run that has not ended and was updated recently."""
+    try:
+        import paths as _P
+        d = json.load(open(os.path.join(_P.DEALFLOW_DIR, 'refresh_progress.json'), encoding='utf-8'))
+        if d.get('ended') or not d.get('updated'):
+            return False
+        t = time.time() if now is None else float(now)
+        return 0 <= t - float(d['updated']) <= max_age_s
+    except Exception:
+        return False
+
+
 def git_blocked(repo, now=None):
     """Why git must not run, or ''. A fresh flag or a live lease means the refresh still owns the repo.
 
     A flag older than 6h does not block. The scheduler's execution limit has already
     killed that run; the next refresh is what deletes the flag.
     """
-    if refresh_flag_state(repo, now) == 'fresh':
+    _st = refresh_flag_state(repo, now)
+    if _st == 'fresh':
+        return 'refresh-running'
+    # A STALE FLAG IS NOT PROOF THE RUN IS DEAD (2026-11-29 audit). Runs now take 8-14 hours, past the
+    # 6h flag age, so from ~10:30 every day quick_publish / the opt-out alert push could commit while the
+    # refresh was still heading for its own final commit. The progress file is the heartbeat: its
+    # `updated` stamp moves while a run lives (refresh_progress.py watch) and `ended` is set when it
+    # finishes. A stale flag beside a heartbeat under 30 minutes old is a LIVE run.
+    if _st == 'stale' and _progress_alive(now):
         return 'refresh-running'
     if lease_held():
         return 'lease-held'

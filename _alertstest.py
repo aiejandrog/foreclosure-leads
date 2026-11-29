@@ -532,9 +532,34 @@ try:
     os.utime(os.path.join(flag_root, 'refresh-running.flag'), (old, old))
     calls.clear()
     sig = PA.refresh_flag_signal(flag_root)
+    # The progress file is the heartbeat (2026-11-29): isolate it so this machine's live run cannot
+    # decide the result, then prove both directions.
+    _alive0 = PA._progress_alive
+    PA._progress_alive = lambda *a, **k: False
     rec('a 7h-old refresh flag does not block',
         PA.git_blocked(flag_root) == '' and PA.git_publish(flag_root, push=True, run=counting_run) != 'refresh-running'
         and calls)
+    PA._progress_alive = lambda *a, **k: True
+    rec('...but a 7h-old flag beside a LIVE heartbeat still blocks (runs outlive the 6h flag now)',
+        PA.git_blocked(flag_root) == 'refresh-running')
+    PA._progress_alive = _alive0
+    _pd = os.path.join(flag_root, 'dealflow_dir'); os.makedirs(_pd, exist_ok=True)
+    import paths as _paths
+    _old_dir, _paths.DEALFLOW_DIR = _paths.DEALFLOW_DIR, _pd
+    try:
+        _pf = os.path.join(_pd, 'refresh_progress.json')
+        json.dump({'updated': time.time() - 120, 'ended': None}, open(_pf, 'w'))
+        rec('heartbeat 2 minutes old, run not ended: alive', PA._progress_alive() is True)
+        json.dump({'updated': time.time() - 7200, 'ended': None}, open(_pf, 'w'))
+        rec('heartbeat 2 hours old: dead run, does not block', PA._progress_alive() is False)
+        json.dump({'updated': time.time() - 60, 'ended': time.time()}, open(_pf, 'w'))
+        rec('a run that has ended never blocks', PA._progress_alive() is False)
+        os.remove(_pf)
+        rec('no progress file: not alive', PA._progress_alive() is False)
+    finally:
+        _paths.DEALFLOW_DIR = _old_dir
+    PA._progress_alive = lambda *a, **k: False
+    calls.clear(); PA.git_publish(flag_root, push=True, run=counting_run)
     rec('a 7h-old refresh flag is reported',
         sig.get('stale') is True and sig.get('age_h', 0) >= 7
         and (a := one({'refresh_flag': sig}, 'stale-refresh-flag'))

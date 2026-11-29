@@ -183,9 +183,11 @@ rec('a degraded run exits 4', re.search(r'if DEGRADED:(?:.|\n)*?sys\.exit\(4\)',
 
 print('\n-- the batch file describes the code it will actually see --')
 BAT = open(os.path.join(HERE, 'refresh-dealflow.bat'), encoding='utf-8').read()
-lp = BAT.split('[2c/5]')[-1].split('[2d/5]')[0]
+lp = BAT.split('[2c/5]')[-1].split('[2b/5]')[0]     # the LP stage now runs BEFORE [2b] (2026-11-29)
 rec('the LP stage reads an exit code', 'LPEXIT' in lp)
-rec('and carries it to the run verdict', 'RUNEXIT=7' in lp)
+rec('and carries it to the run verdict (as the LPDEG flag, applied to RUNEXIT=7 last)',
+    'LPDEG=1' in lp and 'RUNEXIT=7' in BAT)
+rec('the LP stage runs before the lien pull that reads its output', BAT.index('step 2c-lp') < BAT.index('step 2b'))
 rec('the legend does not claim the codes come from lis_pendens.py',
     'Codes from lis_pendens.py' not in lp,
     'they come from whichever of eight scripts stopped the chain')

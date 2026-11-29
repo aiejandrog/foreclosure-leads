@@ -75,6 +75,7 @@ rem  thing healthcheck does not grade - ended the run at rc=0 with "health OK" o
 rem  other fault in this list was given a code precisely so the morning could not lie; these two
 rem  were the hole left in that work.
 set "RUNEXIT=0"
+set "LPDEG=0"
 
 rem  [0/5] NETWORK FIRST, and this is not defensive padding - it is the 09-14/16/17 post-mortem.
 rem  The task fired at 05:30 on all three mornings and was finished in THIRTY SECONDS, because the
@@ -155,6 +156,14 @@ echo [1b/5] Publishing fresh leads immediately...
 rem  GUARDED 2026-08-19: same corrupt-page + enrichment gate as the final publish. This early push
 rem  is the exact block whose autostash pull can write conflict markers into docs/index.html (the
 rem  08-19 outage class) - never push a build the guard refuses.
+rem  STAY CHECK (2026-11-29 audit): publish_guard leaves bankruptcy stays out on purpose ("already a hard
+rem  FAIL in healthcheck"), but healthcheck only guarded the FINAL publish -- and the scrape that feeds this
+rem  one is the very step that wipes the stay flags. exit 2 = compliance hard block: do not publish.
+python -u healthcheck.py >> "%LOG%" 2>&1
+if errorlevel 2 (
+  echo     ^!^! GATE: healthcheck COMPLIANCE fail - early publish skipped, enrichment continues unpublished.>> "%LOG%"
+  goto :afterearly
+)
 python -u publish_guard.py >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo     ^!^! GATE: publish_guard blocked the early publish - continuing enrichment unpublished.>> "%LOG%"
@@ -176,6 +185,11 @@ rem  "retry" below is the SAME push 6s later, which fails identically. Measured 
 rem  4 commits stacked and the LIVE SITE SAT FROZEN AT 08-14 for two days while every local
 rem  run still reported success. -X theirs mirrors .github/workflows/refresh.yml exactly.
 git pull --rebase --autostash -X theirs origin main >> "%LOG%" 2>&1
+if exist .git\rebase-merge (
+  echo     ^!^! REBASE LEFT HALF-DONE - aborting it so tomorrow's fast-forward pull still works.>> "%LOG%"
+  git rebase --abort >> "%LOG%" 2>&1
+  if "%RUNEXIT%"=="0" set "RUNEXIT=5"
+)
 rem  %SystemRoot% path on timeout.exe, not a bare `timeout`: under a git-bash PATH the bare
 rem  name resolves to GNU coreutils timeout, which rejects /t and drops the retry backoff
 rem  entirely. Same root cause as the `find` note in repo_guard.bat.
@@ -287,6 +301,53 @@ rem  warns in the log; healthcheck repeats that warning.
 python -u or_daily_file.py >> "%LOG%" 2>&1
 if errorlevel 1 echo     ^!^! OR daily file errored - gap only, refresh continues. See leads-run.log.>> "%LOG%"
 
+rem  ORDER (2026-11-29 audit): this LIS PENDENS chain used to run AFTER [2b], but records_liens.py
+rem  folds lp_leads.json in, and only this chain rewrites it -- so every new filing was traced a night
+rem  late, and the sweep drew from the monthly paid-reads cap AFTER the lien pull had spent it (the
+rem  Miami sweep stopped at "59 plaintiff names not searched"). It now runs first.
+python -u refresh_progress.py step 2c-lp
+echo [2c/5] Fresh LIS PENDENS front-of-funnel (name-sweep top plaintiffs, ISO dates -> lp_leads.json)...
+rem  The docket-wide blank-name sweep is walled, but NAME searches aren't: sweep the ~34 lenders who
+rem  file most foreclosures over a rolling window, keep the LIS PENDENS, dedupe -> the owner the DAY
+rem  their case is filed. lp_leads.py shapes them into st='LP' board leads (the Fresh-filings lane).
+rem  ORDER FIX 2026-08-19: this bat used to run lp_leads.py FIRST and then
+rem  lp_resolve/lp_values/lp_status - the exact inversion lp_refresh.py's docstring calls out:
+rem  lp_resolve's whole-row merge strips everything lp_values wrote, so every LP lead shipped with
+rem  value=0 / hs=False and equity ranking was silently dead for the freshest lane on the board.
+rem  It also never ran lp_resolve2 or fl_lp/broward_resolve at all. lp_refresh.py IS the canonical
+rem  chain (sweep -> resolve -> resolve2 -> broward_resolve -> values -> status -> leads -> phones),
+rem  fail-fast, and stamps lp_meta.json so healthcheck can age it. One line replaces five.
+rem  READ THE LP CHAIN'S EXIT CODE (audit 2026-09-21, defect 7). lp_refresh.py is fail-fast and
+rem  stops the moment a step returns a code it does not consider benign - and this line threw that
+rem  away, so a chain that died at RESOLVE looked identical to one that swept three counties clean.
+rem  WHAT LPEXIT ACTUALLY IS, corrected 2026-09-22. This comment used to say "codes from
+rem  lis_pendens.py", which reads as though the sweep is the only thing that can speak here. It is
+rem  not: lp_refresh.py is a chain of EIGHT scripts and run^(^) propagates the first non-benign code
+rem  any of them returns, so LPEXIT is "whichever step stopped the chain", not "how the sweep went".
+rem  That mattered on the first real 7 on this box, 09-21: LPEXIT was 2, nobody could find a 2 in
+rem  lis_pendens.py, and two readers went hunting a dead sweeper, a missing captcha.key and an empty
+rem  2Captcha balance. All three were fine - the 2 came from skiptrace.py at the BOTTOM of the chain
+rem  ^(TraceAborted: the phone vendor rejected the call^). The sweep had worked that night.
+rem  Read LPEXIT as: 4 = DEGRADED, the chain reached the bottom but not everything ran ^(this is
+rem  lp_refresh's own code, and the one a partial sweep or a phone-vendor outage now produces^);
+rem  anything else = the chain STOPPED, and lp_refresh printed "CHAIN STOPPED at <step>" naming
+rem  which one. Read that line, not this legend - only the log knows which script spoke.
+rem  Neither case stops the refresh - the board still rebuilds on the leads already on file, which
+rem  is the right availability call - but the night is no longer reported as clean.
+rem  RUNEXIT 7 ^(6 is taken by the publish-guard gate^); an earlier fault wins.
+set "LPEXIT=0"
+if not exist captcha.key echo     ^!^! LP CHAIN SKIPPED - captcha.key is missing; the pre-foreclosure lane did NOT refresh.>> "%LOG%"
+if not exist captcha.key set "LPDEG=1"
+if exist captcha.key python -u lp_refresh.py --days 30 >> "%LOG%" 2>&1
+if exist captcha.key call :lpcode
+if not "%LPEXIT%"=="0" echo     ^!^! LP CHAIN exit %LPEXIT% - pre-foreclosure lane did NOT fully refresh.>> "%LOG%"
+if not "%LPEXIT%"=="0" echo     ^!^! LP CHAIN exit %LPEXIT% - see leads-run.log. Board still rebuilds on file data.
+rem  7 is recorded as a DEGRADE FLAG, not the exit code (2026-11-29): it was set nightly and, because an
+rem  earlier fault wins, hid every later 2 / 4 / 5. It is applied just before the verdict is read.
+if not "%LPEXIT%"=="0" set "LPDEG=1"
+
+
+
 python -u refresh_progress.py step 2b
 echo [2b/5] Pulling recorded mortgage chains -> surviving 2nd mortgages (2Captcha solves the Turnstile wall)...
 rem  Miami-Dade Official Records sits behind Cloudflare Turnstile. captcha_solver.py -> 2Captcha mints a
@@ -316,7 +377,9 @@ rem  measured ~$0.0033 a solve the whole 498 is ~$1.65, and every solve still pa
 rem  paid-reads ledger (paid_reads.json cap = the 2Captcha balance), so this cannot overspend: --limit
 rem  120 -> 400 and --max-spend 0.50 -> 2.00. Camoufox tokens stay free and are tried first. --all skips
 rem  traced cases, so a lead is paid for once. Wall clock: ~6 s a paid solve, about 40 minutes worst case.
-python -u records_liens.py --all --limit 400 --retries 80 --max-spend 2.00 >> "%LOG%" 2>&1
+rem  --deadline 3600 (2026-11-29): this step ran 118-374 minutes against the "~40 minutes" above. After an
+rem  hour it starts no new lead; whatever is left is untouched and goes first next run.
+python -u records_liens.py --all --limit 400 --retries 80 --max-spend 2.00 --deadline 3600 >> "%LOG%" 2>&1
 rem  Broward records are captcha-free (AcclaimWeb, curl session) - pull the chain for new Broward leads.
 if exist "%TEMP%\dealflow_broward_retry.flag" del "%TEMP%\dealflow_broward_retry.flag"
 if exist broward_leads.json python -u broward_liens.py --all >> "%LOG%" 2>&1
@@ -377,44 +440,6 @@ rem  one slow case can still overrun; the cap bounds the stage, it does not guar
 rem  --limit 10: the $1.00 vision cap is split evenly across the cases picked, and 10 gives each
 rem  $0.10, enough for one three-page judgment at the measured $0.0675. 25 left each $0.04.
 if "%DEALFLOW_DOCS%"=="1" python -u run_documents.py --limit 10 --vision --vision-max-spend 1.00 --token-budget 10 --captcha-max-spend 1.00 --captcha-state captcha/run_documents-{day}.json --optional-tokens --max-minutes 20 >> "%LOG%" 2>&1
-
-python -u refresh_progress.py step 2c-lp
-echo [2c/5] Fresh LIS PENDENS front-of-funnel (name-sweep top plaintiffs, ISO dates -> lp_leads.json)...
-rem  The docket-wide blank-name sweep is walled, but NAME searches aren't: sweep the ~34 lenders who
-rem  file most foreclosures over a rolling window, keep the LIS PENDENS, dedupe -> the owner the DAY
-rem  their case is filed. lp_leads.py shapes them into st='LP' board leads (the Fresh-filings lane).
-rem  ORDER FIX 2026-08-19: this bat used to run lp_leads.py FIRST and then
-rem  lp_resolve/lp_values/lp_status - the exact inversion lp_refresh.py's docstring calls out:
-rem  lp_resolve's whole-row merge strips everything lp_values wrote, so every LP lead shipped with
-rem  value=0 / hs=False and equity ranking was silently dead for the freshest lane on the board.
-rem  It also never ran lp_resolve2 or fl_lp/broward_resolve at all. lp_refresh.py IS the canonical
-rem  chain (sweep -> resolve -> resolve2 -> broward_resolve -> values -> status -> leads -> phones),
-rem  fail-fast, and stamps lp_meta.json so healthcheck can age it. One line replaces five.
-rem  READ THE LP CHAIN'S EXIT CODE (audit 2026-09-21, defect 7). lp_refresh.py is fail-fast and
-rem  stops the moment a step returns a code it does not consider benign - and this line threw that
-rem  away, so a chain that died at RESOLVE looked identical to one that swept three counties clean.
-rem  WHAT LPEXIT ACTUALLY IS, corrected 2026-09-22. This comment used to say "codes from
-rem  lis_pendens.py", which reads as though the sweep is the only thing that can speak here. It is
-rem  not: lp_refresh.py is a chain of EIGHT scripts and run^(^) propagates the first non-benign code
-rem  any of them returns, so LPEXIT is "whichever step stopped the chain", not "how the sweep went".
-rem  That mattered on the first real 7 on this box, 09-21: LPEXIT was 2, nobody could find a 2 in
-rem  lis_pendens.py, and two readers went hunting a dead sweeper, a missing captcha.key and an empty
-rem  2Captcha balance. All three were fine - the 2 came from skiptrace.py at the BOTTOM of the chain
-rem  ^(TraceAborted: the phone vendor rejected the call^). The sweep had worked that night.
-rem  Read LPEXIT as: 4 = DEGRADED, the chain reached the bottom but not everything ran ^(this is
-rem  lp_refresh's own code, and the one a partial sweep or a phone-vendor outage now produces^);
-rem  anything else = the chain STOPPED, and lp_refresh printed "CHAIN STOPPED at <step>" naming
-rem  which one. Read that line, not this legend - only the log knows which script spoke.
-rem  Neither case stops the refresh - the board still rebuilds on the leads already on file, which
-rem  is the right availability call - but the night is no longer reported as clean.
-rem  RUNEXIT 7 ^(6 is taken by the publish-guard gate^); an earlier fault wins.
-set "LPEXIT=0"
-if exist captcha.key python -u lp_refresh.py --days 30 >> "%LOG%" 2>&1
-if exist captcha.key call :lpcode
-if not "%LPEXIT%"=="0" echo     ^!^! LP CHAIN exit %LPEXIT% - pre-foreclosure lane did NOT fully refresh.>> "%LOG%"
-if not "%LPEXIT%"=="0" echo     ^!^! LP CHAIN exit %LPEXIT% - see leads-run.log. Board still rebuilds on file data.
-if not "%LPEXIT%"=="0" if "%RUNEXIT%"=="0" set "RUNEXIT=7"
-
 
 python -u refresh_progress.py step 2d-geo
 echo [2d/5] Geocoding new leads (keyless US Census) -> lat/lng for the origin-anchored door route...
@@ -701,6 +726,20 @@ rem  show as verified equity without a value. Never fatal.
 python -u pa_values.py --missing >> "%LOG%" 2>&1
 if errorlevel 1 echo     WARN: missing-value lookup exited nonzero - refresh continues.>> "%LOG%"
 
+python -u refresh_progress.py step 4c-balloon
+echo [4c/5] Hard-money balloon book (sweep -^> enrich -^> price -^> publish)...
+rem  MOVED BEFORE [4/5] (2026-11-29): the rebuild bakes the balloon lane from hardmoney_enrich / hardmoney_values
+rem  output, so running them after it shipped last night's figures every night. Each step now reports its own
+rem  failure (only hardmoney_balloon was checked). Never fatal: an additive page must not cost the board.
+python -u fl_lp/broward_mortgages.py --months 2 >> "%LOG%" 2>&1
+if errorlevel 1 echo     note: balloon sweep ^(broward_mortgages^) failed - continuing.>> "%LOG%"
+python -u hardmoney_enrich.py --limit 120 >> "%LOG%" 2>&1
+if errorlevel 1 echo     note: balloon enrich failed - continuing.>> "%LOG%"
+python -u hardmoney_values.py >> "%LOG%" 2>&1
+if errorlevel 1 echo     note: balloon values failed - continuing.>> "%LOG%"
+python -u hardmoney_balloon.py --months 30 >> "%LOG%" 2>&1
+if errorlevel 1 echo     note: balloon book step failed - board publish continues.>> "%LOG%"
+
 python -u refresh_progress.py step 4
 echo [4/5] Rebuilding the site (cases + phones + photos baked in)...
 python -c "import json, foreclosure_leads as F; F.make_tracker(json.load(open('leads_final.json',encoding='utf-8')))" >> "%LOG%" 2>&1
@@ -793,13 +832,6 @@ rem  the site is a separate public repo, keeping it there would mean metered Act
 rem  book built from broward_mortgages.json as last COMMITTED (2026-09-06) while this machine
 rem  refreshed the real file nightly and never pushed it. Here it reads today's sweep.
 rem  Never fatal: this is an additive page and must not cost the board.
-python -u refresh_progress.py step 4c-balloon
-echo [4c/5] Hard-money balloon book (sweep -^> enrich -^> price -^> publish)...
-python -u fl_lp/broward_mortgages.py --months 2 >> "%LOG%" 2>&1
-python -u hardmoney_enrich.py --limit 120 >> "%LOG%" 2>&1
-python -u hardmoney_values.py >> "%LOG%" 2>&1
-python -u hardmoney_balloon.py --months 30 >> "%LOG%" 2>&1
-if errorlevel 1 (echo     note: balloon book step failed - board publish continues.>> "%LOG%")
 
 python -u refresh_progress.py step gate
 echo [gate] healthcheck + publish guard before anything goes live...
@@ -857,6 +889,11 @@ rem  "retry" below is the SAME push 6s later, which fails identically. Measured 
 rem  4 commits stacked and the LIVE SITE SAT FROZEN AT 08-14 for two days while every local
 rem  run still reported success. -X theirs mirrors .github/workflows/refresh.yml exactly.
 git pull --rebase --autostash -X theirs origin main >> "%LOG%" 2>&1
+if exist .git\rebase-merge (
+  echo     ^!^! REBASE LEFT HALF-DONE - aborting it so tomorrow's fast-forward pull still works.>> "%LOG%"
+  git rebase --abort >> "%LOG%" 2>&1
+  if "%RUNEXIT%"=="0" set "RUNEXIT=5"
+)
 git push origin main >> "%LOG%" 2>&1
 if errorlevel 1 (
   "%SystemRoot%\System32\timeout.exe" /t 6 /nobreak >nul
@@ -1045,6 +1082,7 @@ if errorlevel 2 (
 rem  (report + done marker moved ABOVE the healthcheck — see the note at :end)
 echo     health check complete - see leads-run.log.
 rem  ...and the verdict to the dead-man's switch, once RUNEXIT is final. No-op when unconfigured.
+if "%RUNEXIT%"=="0" if "%LPDEG%"=="1" set "RUNEXIT=7"
 python -u hc_ping.py exit %RUNEXIT% >> "%LOG%" 2>&1
 
 rem  EXIT WITH THE VERDICT. Task Scheduler's "Last Run Result" is the only unattended signal that

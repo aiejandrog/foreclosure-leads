@@ -195,7 +195,12 @@ print('\n7. NIGHTLY BATCH — the LP chain exit code is read, and the subroutine
 _bat = open(os.path.join(HERE, 'refresh-dealflow.bat'), encoding='utf-8', errors='replace').read()
 _lines = _bat.splitlines()
 rec("the lp_refresh call no longer discards its exit code", 'call :lpcode' in _bat)
-rec("a non-zero LP chain reaches RUNEXIT", 'if "%RUNEXIT%"=="0" set "RUNEXIT=7"' in _bat)
+# 2026-11-29: the 7 is recorded as LPDEG at the LP stage and applied to RUNEXIT just before the verdict
+# is read, so a real later fault (2 / 4 / 5) is no longer hidden behind a nightly 7.
+rec("a non-zero LP chain reaches RUNEXIT (as a degrade flag applied last)",
+    'if not "%LPEXIT%"=="0" set "LPDEG=1"' in _bat
+    and _bat.index('if "%RUNEXIT%"=="0" if "%LPDEG%"=="1" set "RUNEXIT=7"') > _bat.index('step gate')
+    and _bat.index('if "%RUNEXIT%"=="0" if "%LPDEG%"=="1" set "RUNEXIT=7"') < _bat.index('hc_ping.py exit'))
 _i_sub = next((n for n, l in enumerate(_lines) if l.strip() == ':lpcode'), -1)
 _i_exit = next((n for n, l in enumerate(_lines) if l.strip().startswith('endlocal & exit /b')), -1)
 rec("the :lpcode subroutine sits BELOW the final exit, so control cannot fall into it",

@@ -1752,6 +1752,10 @@ def main():
                     help="with --case: analyze the search results stored in this JSON file ({'recordingModels': [...]}, "
                          "written by equity_queue.py from a real-browser search) instead of asking the clerk. "
                          "No browser, no token, no spend.")
+    ap.add_argument('--deadline', type=int, default=0,
+                    help='stop starting new leads after this many SECONDS (0 = no limit). The nightly pull ran '
+                         '118-374 minutes against a comment promising ~40; every lead not reached is simply '
+                         'untouched and is picked up first next run (stable order, no mark made).')
     ap.add_argument('--no-camoufox', action='store_true',
                     help="skip the free Camoufox token mint and go straight to 2Captcha "
                          "(escape hatch for the day the county stops issuing tokens to it)")
@@ -2006,8 +2010,12 @@ def _run(a, ap):
 
     done = hits = cf_free = paid = kept = capped = merged = 0
     try:
+        _t_start = time.time()
         for r in picked:
             _lock_touch()
+            if a.deadline and time.time() - _t_start > a.deadline:
+                print('  deadline: %d s reached -- the remaining leads wait for the next run (nothing marked).' % a.deadline)
+                break
             case = r.get('Case #', ''); oc = (r.get('owner_clean', '') or '').strip()
             folio = r.get('Folio', '') or r.get('year_folio', '') or (a.folio if a.models_file else '')
             judg = num(r.get('judgment'))
