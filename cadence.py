@@ -553,6 +553,9 @@ def load_keys():
     return out
 
 
+_REPLY_CHECK_FAILED = []     # mailboxes whose reply check could not run this process (2026-11-29)
+
+
 def imap_replies(cred, emails, dry, since=None):
     """Return {email: 'replied'|'stopped'} for anything found in the inbox from these addresses.
 
@@ -618,6 +621,7 @@ def _imap_replies_one(cred, emails, since=None):
                         out[em] = 'stopped'
         M.logout()
     except Exception as e:
+        _REPLY_CHECK_FAILED.append(user)
         print('  IMAP check failed for %s (skipping that mailbox):' % user, str(e)[:90])
     return out
 
@@ -893,6 +897,9 @@ def _run(args):
     # path uses as a (user, pw) tuple everywhere below -- smtp.login(*cred), cred[0], cred[1].
     replies = imap_replies(load_keys() or cred, [s['email'] for s in active.values()],
                            args.dry_run or not cred, since=_since)
+    _reply_hold = bool(_REPLY_CHECK_FAILED) and not (args.dry_run or not cred)
+    if _reply_hold:
+        print('  !! REPLY CHECK FAILED for %s -- no touch is sent this run (a reply or STOP could be unread).' % ', '.join(_REPLY_CHECK_FAILED))
     for c, s in active.items():
         got = replies.get(s['email'])
         if got == 'replied':
@@ -1021,7 +1028,7 @@ def _run(args):
         if step >= 4:
             s['status'] = 'completed'
             continue
-        if _compliance_hold or _ledger_hold or _sync_hold or _bounce_hold or _skip_hold:
+        if _compliance_hold or _ledger_hold or _sync_hold or _bounce_hold or _skip_hold or _reply_hold:
             held += 1
             continue
         # FOLLOW-UPS SWITCH. Step 2 and later never leave unless DEALFLOW_FOLLOWUPS_ON
