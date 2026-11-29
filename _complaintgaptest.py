@@ -55,5 +55,30 @@ ck('no complaint for the case -> chain unchanged', G.stamp(chain, 'NOPE', {'C1':
 ck('an unpriced chain stays unpriced (never promoted)',
    E.state_of(G.stamp(dict(chain, liens=[{'bp': '30111/230', 'st': 'OPEN'}]), 'C1', {'C1': cmp_miss}), lead) == 'unpriced')
 
+# ---- complaint_reader: chain-first ordering + time cap (2026-11-29) ----
+import complaint_reader as CR  # noqa: E402
+ck('no chain / empty chain reads first', CR._chain_rank(None) == 0 and CR._chain_rank({'liens': []}) == 0)
+ck('a low-confidence chain reads second', CR._chain_rank({'liens': [{'bp': '1/2'}], 'conf': 'low'}) == 1)
+ck('a confident chain reads last', CR._chain_rank({'liens': [{'bp': '1/2'}], 'conf': 'ok'}) == 2)
+import tempfile, json as _j, datetime as _dt  # noqa: E401,E402
+_d = tempfile.mkdtemp(prefix='cg_')
+_leads = [{'case': 'A', 'county': 'MIAMI-DADE', 'filed': '11/20/2026'},
+          {'case': 'B', 'county': 'MIAMI-DADE', 'filed': '11/21/2026'},
+          {'case': 'C', 'county': 'MIAMI-DADE', 'filed': '11/22/2026'}]
+_j.dump(_leads, open(os.path.join(_d, 'lp_leads.json'), 'w'))
+_j.dump({'C': {'liens': [{'bp': '1/2'}], 'conf': 'ok'}, 'B': {'liens': []}}, open(os.path.join(_d, 'records_liens.json'), 'w'))
+_order = []
+CR.read_miami = lambda case, today, col=None: (_order.append(case), {'status': 'read', 'is_complaint': True})[1]
+import document_collectors as _DC  # noqa: E402
+_DC.MiamiCollector = lambda: object()
+CR.run(['MIAMI-DADE'], limit=10, here=_d, today=_dt.date(2026, 11, 29), pause=0)
+ck('Miami reads chain-empty leads before a confident chain', _order and _order[-1] == 'C' and set(_order) == {'A', 'B', 'C'}, _order)
+_order.clear()
+os.remove(os.path.join(_d, 'complaints.json'))
+_t = [0.0]
+CR.time.time = lambda: _t.__setitem__(0, _t[0] + 400) or _t[0]
+CR.run(['MIAMI-DADE'], limit=10, here=_d, today=_dt.date(2026, 11, 29), pause=0, max_minutes=10)
+ck('--max-minutes stops starting new reads once the time is up', 0 < len(_order) < 3, _order)
+
 print('\n%s' % ('all passed' if not FAIL else '%d FAILED' % len(FAIL)))
 sys.exit(1 if FAIL else 0)

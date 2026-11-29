@@ -928,3 +928,4 @@ sibling-run.log
 text_sent.json.corrupt-*
 pb-catchup.log
 comps.json.tmp
+complaints-run.log

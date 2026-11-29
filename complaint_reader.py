@@ -428,8 +428,22 @@ def _newest_first(rows):
     return sorted(rows, key=key, reverse=True)
 
 
-def run(counties, limit=DEFAULT_LIMIT, only_case=None, dry_run=False, here=HERE, today=None, pause=PAUSE_S):
+def _chain_rank(ch):
+    """0 = no chain or an empty one, 1 = a chain that cannot stand (low/none), 2 = anything else."""
+    if not isinstance(ch, dict) or not (ch.get("liens") or []):
+        return 0
+    if str(ch.get("conf") or "").lower() in ("low", "none", ""):
+        return 1
+    return 2
+
+
+def run(counties, limit=DEFAULT_LIMIT, only_case=None, dry_run=False, here=HERE, today=None, pause=PAUSE_S,
+        max_minutes=0):
     today = today or datetime.date.today()
+    _t0 = time.time()
+
+    def _out_of_time():
+        return bool(max_minutes) and (time.time() - _t0) > max_minutes * 60
     out = _load(os.path.join(here, 'complaints.json'), {})
     leads = [r for r in _load(os.path.join(here, 'lp_leads.json'), []) if isinstance(r, dict) and r.get('case')]
     if only_case:
@@ -444,14 +458,19 @@ def run(counties, limit=DEFAULT_LIMIT, only_case=None, dry_run=False, here=HERE,
         rep[county]['with_principal'] += 1 if e.get('principal') or e.get('face') else 0
         rep[county]['with_lienholders'] += 1 if lien_juniors(e) else 0
 
+    chains = _load(os.path.join(here, 'records_liens.json'), {})
     if 'MIAMI-DADE' in counties:
         md = _newest_first([r for r in leads if r.get('county') == 'MIAMI-DADE'])
         todo = [r for r in md if _due(out.get(r['case']), today)]
+        # CHAIN-FIRST (2026-11-29): the complaint matters most where the recorded chain found nothing it
+        # can stand on - it names the foreclosed mortgage and the junior lienholders the search missed
+        # (complaint_gap.py). Stable sort, so newest-first holds inside each group.
+        todo.sort(key=lambda r: _chain_rank(chains.get(r['case'])))
         rep['MIAMI-DADE'].update(leads=len(md), queued=len(todo))
         collector = None
         n = 0                          # the limit is PER COUNTY: Miami must not use Broward's share
         for r in ([] if dry_run else todo):
-            if n >= limit:
+            if n >= limit or _out_of_time():
                 break
             if collector is None:
                 import document_collectors as DC
@@ -578,10 +597,12 @@ def main(argv=None):
     ap.add_argument('--limit', type=int, default=DEFAULT_LIMIT)
     ap.add_argument('--case', default='')
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--max-minutes', type=int, default=0,
+                    help='stop starting new reads after N minutes (0 = no cap)')
     a = ap.parse_args(argv)
     counties = {'all': ['MIAMI-DADE', 'PALM BEACH', 'BROWARD'], 'miami': ['MIAMI-DADE'],
                 'broward': ['BROWARD'], 'pb': ['PALM BEACH']}[a.county]
-    rep = run(counties, limit=a.limit, only_case=a.case or None, dry_run=a.dry_run)
+    rep = run(counties, limit=a.limit, only_case=a.case or None, dry_run=a.dry_run, max_minutes=a.max_minutes)
     for c in counties:
         v = rep[c]
         print('complaint_reader %-11s leads %d, queued %d, read in full %d, partly read %d, gaps %d, '
