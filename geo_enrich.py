@@ -74,25 +74,47 @@ def geocode_batch(rows):
     return out
 
 
+def _stale(g, r, key):
+    """A cached point is reused only for the address it was made from. Entries from before 2026-11-29 carry no
+    address ('a'); those are kept unless a Miami-Dade lead's point lies outside Miami-Dade: the md-name rung
+    searched the Martin County roll (FDOR 53) until then, so those leads were geocoded in Martin."""
+    if g.get('a'):
+        return g['a'] != key
+    return str(r.get('county') or '').upper() == 'MIAMI-DADE' and not (25.1 <= float(g.get('lat') or 0) <= 25.98)
+
+
 def main():
     cache = json.load(open(OUT, encoding='utf-8')) if os.path.exists(OUT) else {}
-    todo = []
+    todo, keys, seen, bare = [], {}, set(), {}
     for case, r in _leads():
-        if not case or case in cache:
+        if not case or case in seen:
             continue
         a = SK.parse_addr(SK._propaddr(r)) or SK.parse_addr(SK._mailaddr(r))
         if not a:
+            bare[case] = r
             continue
+        seen.add(case)                                 # first address wins, so two sources never flip-flop a case
+        key = '%s|%s' % (a['street'], a['zip'])
+        if case in cache and not _stale(cache[case], r, key):
+            continue
+        cache.pop(case, None)                          # a stale point is dropped even if the new address misses
+        keys[case] = key
         todo.append((case, a['street'], a['city'], a['state'], a['zip']))
-    print(f'{len(todo)} leads to geocode ({len(cache)} cached)')
+    # a lead that no longer has any address keeps no point it got from an old (or wrong-county) one
+    dropped = [c for c, r in bare.items() if c not in seen and c in cache and _stale(cache[c], r, None)]
+    for c in dropped:
+        cache.pop(c)
+    print(f'{len(todo)} leads to geocode ({len(cache)} cached, {len(dropped)} stale dropped)')
     if not todo:
+        if dropped:
+            json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=1)
         print('nothing to geocode.'); return
     got = 0
     for i in range(0, len(todo), 1000):
         chunk = todo[i:i + 1000]
         res = geocode_batch(chunk)
         for case, latlng in res.items():
-            cache[case] = {'lat': latlng[0], 'lng': latlng[1]}
+            cache[case] = {'lat': latlng[0], 'lng': latlng[1], 'a': keys.get(case, '')}
         got += len(res)
         print(f'  batch {i // 1000 + 1}: {len(res)}/{len(chunk)} matched (total {got})')
         json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=1)
@@ -102,7 +124,7 @@ def main():
     for case, st, city, state, zp in miss[:120]:
         ll = geocode_one(f'{st}, {city}, {state} {zp}')
         if ll:
-            cache[case] = {'lat': ll[0], 'lng': ll[1]}; got += 1
+            cache[case] = {'lat': ll[0], 'lng': ll[1], 'a': keys.get(case, '')}; got += 1
         time.sleep(0.2)
     json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=1)
     print(f'DONE: {got} newly geocoded, {len(cache)} total -> geocode_cache.json')
