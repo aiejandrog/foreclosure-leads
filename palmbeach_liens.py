@@ -275,6 +275,30 @@ def start_session():
     return ok
 
 
+def portal_state(timeout=30):
+    """-> ('offline' | 'up' | 'down', http_code). 'offline' = the clerk's IT took Landmark down on purpose
+    (HTTP 503 "System Temporarily Unavailable ... taken offline temporarily by the IT Department",
+    seen 2026-11-29 on every path, robots.txt included). That is THEIR outage, not a block on us, and
+    the message must say so: "500/blocked" sent the operator hunting for a fingerprint problem."""
+    import subprocess
+    try:
+        r = subprocess.run([CURL, '-s', '-m', str(timeout), '-A', UA, '-o', '-', '-w', chr(10) + '__HTTP__%{http_code}',
+                            BASE + '/'], capture_output=True, timeout=timeout + 15)
+        out = r.stdout.decode('utf-8', 'replace')
+    except Exception:
+        return 'down', 0
+    code = 0
+    if '__HTTP__' in out:
+        out, _, c = out.rpartition('__HTTP__')
+        code = int(c.strip() or 0) if c.strip().isdigit() else 0
+    low = out.lower()
+    if code == 503 and ('taken offline' in low or 'temporarily unavailable' in low):
+        return 'offline', code
+    if 200 <= code < 400:
+        return 'up', code
+    return 'down', code
+
+
 def show_captcha():
     return 'true' in _curl(BASE + '/Search/ShowCaptcha', post=[]).lower()
 
@@ -909,7 +933,8 @@ def main():
             print(f'  Landmark session attempt {attempt + 1}/4 blocked; retrying in {wait}s...')
             time.sleep(wait)
     if not session_ok:
-        print('ABORT: no Landmark session (site down / fingerprint block). Try again later.')
+        _st, _cd = portal_state()
+        print('ABORT: no Landmark session - ' + ('the clerk took the records site OFFLINE (HTTP 503 maintenance page); not a block on us.' if _st == 'offline' else 'site %s (HTTP %s) / fingerprint block.' % (_st, _cd)) + ' Try again later.')
         if _queue_ok():
             _queue_unread(picked, out, 'not read: no Landmark session')
         return

@@ -347,9 +347,20 @@ def sweep(days=30, deep=False):
             break
         time.sleep(10 + i * 10)
     if not ok:
-        print('PALM BEACH: no Landmark session (portal 500/blocked) — sweep skipped',
-              file=sys.stderr)
-        LAST['failures'].append('no session')
+        try:
+            _st, _cd = P.portal_state()
+        except Exception:
+            _st, _cd = 'down', 0
+        if _st == 'offline':
+            print('PALM BEACH: the clerk took the records site OFFLINE (HTTP 503 "taken offline temporarily by '
+                  'the IT Department") - not a block on us. Sweep skipped; pb_lp_catchup.py retries it later today.',
+                  file=sys.stderr)
+            LAST['failures'].append('portal offline (clerk maintenance, HTTP 503)')
+        else:
+            print('PALM BEACH: no Landmark session (portal %s, HTTP %s) - sweep skipped' % (_st, _cd),
+                  file=sys.stderr)
+            LAST['failures'].append('no session (portal %s, HTTP %s)' % (_st, _cd))
+        LAST['portal'] = _st
         return None
     d_from, d_to = _win(days)
     LAST['window'] = [_iso(d_from), _iso(d_to)]
