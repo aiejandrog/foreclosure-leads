@@ -78,7 +78,9 @@ _cache, _net_calls, _dry = {}, [0], [False]
 _ERRS = [0]      # transport failures inside one resolve() — see _run
 _API_FAILURES = [0]  # consecutive failed queries across this run; circuit-break a dead service
 _API_BREAKER_OPEN = [False]
-API_BREAKER_AFTER = 3       # individual HTTP/JSON attempts, not whole lead rows
+API_BREAKER_AFTER = 3       # consecutive failed QUERIES (each already retried 3 times), not attempts:
+                            # counting attempts let ONE slow query open the breaker and blank the rest of a
+                            # 700-row run (fixed 2026-11-29; the name resolver shares this q())
 
 
 def q(where):
@@ -106,14 +108,13 @@ def q(where):
             print('   ! api error:', str(j)[:160])
         except Exception as e:
             print('   ! http error:', str(e)[:120])
-        _API_FAILURES[0] += 1
-        if _API_FAILURES[0] >= API_BREAKER_AFTER:
-            _API_BREAKER_OPEN[0] = True
-            print('   ! PaGis circuit breaker opened after %d consecutive failed requests; '
-                  'remaining uncached rows stay unknown and keep their prior resolutions.'
-                  % _API_FAILURES[0])
-            break
         time.sleep(1.5)
+    _API_FAILURES[0] += 1
+    if _API_FAILURES[0] >= API_BREAKER_AFTER:
+        _API_BREAKER_OPEN[0] = True
+        print('   ! PaGis circuit breaker opened after %d consecutive failed queries; '
+              'remaining uncached rows stay unknown and keep their prior resolutions.'
+              % _API_FAILURES[0])
     return None, False                            # exhausted retries -> unknown, NOT empty
 
 

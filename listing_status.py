@@ -333,9 +333,22 @@ def main():
     # every file regardless of each file's live-fetch allowance.
     per_file, extra = (divmod(a.limit, len(files)) if a.limit > 0 and not a.county
                        else ((a.limit, 0) if a.limit > 0 else (0, 0)))
+    # UNUSED ALLOWANCE ROLLS ON (2026-11-29): an even split alone wasted fetches -- a county that
+    # needed 10 of its 40 left 30 unspent while Miami-Dade still had stale rows. Each file's leftover
+    # carries to the next, and whatever is still unspent after the last file goes back over the files
+    # once (cached rows cost nothing there), so the full --limit is used whenever anyone needs it.
+    left = 0
     for i, fn in enumerate(files):
-        allowance = (per_file + (1 if i < extra else 0)) if a.limit > 0 else 10 ** 9
-        enrich_file(os.path.join(base, fn), cache, a.ttl_days * 86400, {'n': allowance})
+        allowance = (per_file + (1 if i < extra else 0) + left) if a.limit > 0 else 10 ** 9
+        st = {'n': allowance}
+        enrich_file(os.path.join(base, fn), cache, a.ttl_days * 86400, st)
+        left = max(0, st['n']) if a.limit > 0 else 0
+    if a.limit > 0 and left > 0 and len(files) > 1:
+        st = {'n': left}
+        for fn in files[:-1]:
+            if st['n'] <= 0:
+                break
+            enrich_file(os.path.join(base, fn), cache, a.ttl_days * 86400, st)
     if a.lp_limit > 0:
         # Fresh filings are the newest, warmest leads and were the one population never checked for a
         # listing. Own budget, so the auction rows above cannot starve it. The file is rebuilt every
