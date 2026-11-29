@@ -1,52 +1,52 @@
 {
  "alerts": [
   {
-   "at": "2026-11-28T21:10:58-05:00",
+   "at": "2026-11-29T12:20:39-05:00",
    "key": "healthcheck-fail",
    "severity": "fail",
    "text": "healthcheck FAIL stages: skiptrace freshness, RULE: ARV-comp coverage."
   },
   {
-   "at": "2026-11-28T21:10:58-05:00",
+   "at": "2026-11-29T12:20:39-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
    "text": "Laptop readiness (checked 11-28 21:10): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-11-28T21:10:58-05:00",
+   "at": "2026-11-29T12:20:39-05:00",
    "key": "paid-reads-cap",
    "severity": "warn",
-   "text": "Paid reads $15.86 of $17.40 (91%) this month, warn at 80%."
+   "text": "Paid reads $17.40 of $17.40 (100%) this month, warn at 80%."
   },
   {
-   "at": "2026-11-28T21:10:58-05:00",
+   "at": "2026-11-29T12:20:39-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-11-28T21:10:58-05:00",
+ "published_at": "2026-11-29T12:20:39-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 6,
    "filings": 3741,
-   "holds": 1201,
+   "holds": 1189,
    "last_http_status": 0,
-   "leads_checked": 28,
-   "match_s": 2,
-   "needing_search": 4762,
+   "leads_checked": 2,
+   "match_s": 4,
+   "needing_search": 4867,
    "provider": "courtlistener",
-   "pull_age_h": 0.0,
+   "pull_age_h": 1.39,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "time_budget",
-   "requests_used": 100,
-   "searched_this_run": 28,
+   "reason": "budget",
+   "requests_used": 115,
+   "searched_this_run": 2,
    "starved_runs": 0,
    "truncated": 2
   },
@@ -59,7 +59,7 @@
    "day_min": 20,
    "day_rate": 0.0,
    "day_sent": 0,
-   "dead": 17,
+   "dead": 16,
    "ft_cutoff": "2026-09-26T18:21:42+00:00",
    "ft_dead": 0,
    "ft_hard_bounces": 2,
@@ -71,26 +71,26 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.07721197100643955,
-   "mailed": 140,
+   "lb": 0.08988584177181091,
+   "mailed": 112,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
-   "post_dead": 17,
-   "post_lb": 0.07721197100643955,
-   "post_mailed": 140,
-   "post_rate": 0.12142857142857143,
+   "post_dead": 16,
+   "post_lb": 0.08988584177181091,
+   "post_mailed": 112,
+   "post_rate": 0.14285714285714285,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.12142857142857143,
+   "rate": 0.14285714285714285,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
   },
   "captcha": {
-   "usd": 4.05612
+   "usd": 3.37897
   },
   "clerk_bk": {
    "readable": false
@@ -110,7 +110,7 @@
    },
    "cap": 0,
    "caps": [],
-   "date": "2026-11-28",
+   "date": "2026-11-29",
    "eligible": 29,
    "judged": true,
    "paused": false,
@@ -122,23 +122,23 @@
     "ev": {
      "autostart_countdown": 1,
      "autostart_run": 1,
-     "no_email": 7,
+     "no_email": 8,
      "open_requested": 1,
      "run_end": 1,
-     "send_answer": 18,
+     "send_answer": 4,
      "task_open": 1,
      "worker_loaded": 1
     },
     "no_email": {
-     "none": 7
+     "none": 8
     },
-    "queued": 13,
+    "queued": 12,
     "readable": true,
     "refused": {
      "unverified_first_touch": 1,
-     "unverified_recipient": 1
+     "unverified_recipient": 3
     },
-    "rows": 31,
+    "rows": 18,
     "skipped": {}
    }
   },
@@ -147,19 +147,19 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-11-28",
+   "date": "2026-11-29",
    "failed_steps": [],
    "past_cutoff": true,
    "readable": true,
    "run_ok": true,
-   "started_at": 1795881548,
+   "started_at": 1795954503,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 17.4,
    "month": "2026-11",
    "readable": true,
-   "spent": 15.8586
+   "spent": 17.3997
   },
   "readiness": {
    "at": "2026-11-28T21:10:58-05:00",
