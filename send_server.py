@@ -1918,6 +1918,20 @@ def _recently_emailed_to(addr, hours=24):
             ts = dt.datetime.fromisoformat(e.get('ts_utc') or '')
         except Exception:
             continue
+        _err = str(e.get('error') or '').lower()
+        if _err and not e.get('message_id'):
+            # 2026-11-29 audit: an error row counts toward no quota, but SMTP can drop AFTER Gmail
+            # accepted the message. A failure BEFORE any connection (DNS, refused) sent nothing and
+            # must not block the address; a drop mid-conversation may have delivered, so it holds
+            # the address 72h instead of 24h (the next-day first touch was a duplicate).
+            if any(k in _err for k in ('11001', 'getaddrinfo', 'name or service', 'name resolution',
+                                       'connection refused', 'network is unreachable')):
+                continue
+            if any(k in _err for k in ('unexpectedly closed', 'disconnected', 'timed out', 'connection reset',
+                                       'connection aborted', 'eof occurred')):
+                if ts >= dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=max(hours, 72)):
+                    return True
+                continue
         if ts >= cutoff:
             return True
     return False
