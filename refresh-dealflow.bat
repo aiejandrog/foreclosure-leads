@@ -276,6 +276,7 @@ python -u gen_records_qs.py --limit 40 >> "%LOG%" 2>&1
 python -u refresh_progress.py step 2c
 echo [2c/5] Deep per-parcel tax links for Broward leads (county-taxes.net account URLs, new only)...
 python -u gen_tax_links.py --limit 60 >> "%LOG%" 2>&1
+if errorlevel 1 echo     ^!^! tax links: Algolia returned no results - refresh continues. See leads-run.log.>> "%LOG%"
 
 python -u refresh_progress.py step 2d
 echo [2d/5] Radius comps for Broward + Palm Beach leads (cadastral recent sales, new only)...

@@ -41,8 +41,8 @@ def _token(oid):
     return base64.b64encode(seg.encode()).decode() if seg else ''
 
 
-def main():
-    args = sys.argv[1:]
+def main(args=None):
+    args = sys.argv[1:] if args is None else args
     do_all = '--all' in args
     limit = 0
     if '--limit' in args:
@@ -70,9 +70,9 @@ def main():
     print(f'{len(todo)} folios to resolve ({len(cache)} cached)')
     if not todo:
         json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
-        return
+        return 0
 
-    ok = fail = 0
+    ok = fail = api_fail = 0
     for i in range(0, len(todo), 20):            # Algolia multi-query: 20 folios per POST
         chunk = todo[i:i + 20]
         body = {'requests': [{'indexName': IDX,
@@ -80,11 +80,20 @@ def main():
                              for _, f in chunk]}
         try:
             r = requests.post(API, headers=HDR, json=body, timeout=30)
-            results = r.json().get('results', [])
+            data = r.json()
+            results = data.get('results') or [] if isinstance(data, dict) else []
         except Exception as e:
             print('batch error:', str(e)[:80])
-            fail += len(chunk)
+            fail += len(chunk); api_fail += len(chunk)
             continue
+        if len(results) < len(chunk):
+            # zip() below would drop the missing folios silently (60 tried, 0 linked, 0 unresolved
+            # since 10-26). Count them, and name what Algolia said - status + message, no folios.
+            short = len(chunk) - len(results)
+            msg = data.get('message', '') if isinstance(data, dict) else ''
+            print(f'  !! Algolia returned {len(results)}/{len(chunk)} results: '
+                  f'HTTP {getattr(r, "status_code", "?")} {str(msg)[:120]}')
+            fail += short; api_fail += short
         for (case, folio), res in zip(chunk, results):
             got = ''
             for h in res.get('hits', []):
@@ -105,7 +114,11 @@ def main():
 
     json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
     print(f'tax_links.json: {len(cache)} total ({ok} new, {fail} unresolved)')
+    if api_fail:
+        print(f'!! {api_fail} folio lookups got no Algolia result - exit 1')
+        return 1
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
