@@ -2804,6 +2804,16 @@ def make_tracker(leads):
                 # filings INTO broward_liens.json (and palmbeach_liens.py its own), keyed by case.
                 # Looking for lp_liens.json dropped every Broward/PB fresh-filing chain at the merge
                 # (found 2026-10-17 while adding loan_balance estimates).
+                # MIAMI-DADE FILINGS TOO (2026-11-29 audit): records_liens.py folds lp_leads.json in and
+                # traces Miami-Dade filings into records_liens.json (`rl`). This merge never looked
+                # there for LP rows, and the BatchData fallback below keeps a chain only when it has
+                # liens -- so 810 of 1,268 Miami-Dade filings that HAD been searched shipped as "never
+                # checked" (797 are really "searched, could not be tied to the parcel"; 13 hold open
+                # mortgages with no published amount, debt the board was hiding). setdefault: a
+                # county file's own chain still wins.
+                for _k, _v in (rl or {}).items():
+                    if isinstance(_v, dict) and _v.get('conf') != 'bd':
+                        xrl.setdefault(_k, _v)
                 for _cf in ('broward_liens.json', 'palmbeach_liens.json'):
                     _cp_ = os.path.join(HERE, _cf)
                     if os.path.exists(_cp_):

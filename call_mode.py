@@ -2605,8 +2605,18 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         # are not rescuable homes, and neither warn nor vac used to ship to this page.
         if d.get('vac'):
             continue
-        if re.search(r'timeshare|parcel not linked', str(d.get('warn') or ''), re.I):
+        if re.search(r'timeshare', str(d.get('warn') or ''), re.I):
             continue
+        # "PARCEL NOT LINKED" IS A HOME WE HAVE NOT TIED TO ITS PARCEL, NOT A NON-HOME (2026-11-29,
+        # Alejandro: no lead left behind). 154 rows (Miami-Dade 71, Broward 83) were dropped from the
+        # phone entirely, not even Find a number. They now go to Find a number, where he looks the
+        # owner up on Whitepages; never a dial row, because value and equity are unverifiable until
+        # the parcel is linked (the number he finds is typed in, and the card says what is unverified).
+        if re.search(r'parcel not linked', str(d.get('warn') or ''), re.I):
+            if n_dnc == 0 and lookup is not None:     # a do-not-call number is never marked for lookup
+                need_lookup = True
+            else:
+                continue
         if need_lookup:
             # Every gate above passed; only the number is missing. Not a dial row (no `p`).
             _lk_rp = bool(replied) and (case in replied or any(

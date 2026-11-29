@@ -165,6 +165,13 @@ def _state_of(chain, lead=None):
     # The source publishes no amounts at all -> a ceiling, whatever any single row happens to carry.
     if conf == 'unpriced':
         return 'unpriced'
+    # A BATCHDATA CHAIN IS AN ESTIMATE, NEVER A FACT (2026-11-29 audit). batchdata_liens.json is a
+    # property-API snapshot (last written 08-10) of ESTIMATED balances, not recorded instruments. The
+    # bake falls back to it where a lead has no recorded chain, and 22 rows then read `priced` with
+    # may_quote=True -- every one of Palm Beach's nine quotable figures. It may show what it found and
+    # set the CEILING; it never stands as a priced fact.
+    if conf == 'bd':
+        return 'unpriced' if (liens or (chain.get('open_count') or 0)) else 'none'
     # A COMMON-NAME CHAIN IS A CEILING, NOT A FACT (Broward / Palm Beach, 2026-10-12, Alex: "disgustingly
     # accurately"). The county index is searched by name; conf='low' means the name matched too many
     # records (>35), too many mortgages or open loans, MERS ambiguity, or a case of unknown type. A
