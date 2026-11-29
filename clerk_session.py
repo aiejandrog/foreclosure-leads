@@ -491,7 +491,6 @@ class HttpQsSource:
         if self.off:
             return None
         last, first = (owner_lf if not isinstance(owner_lf, str) else (owner_lf, ''))
-        first = (first or '').split()[0] if (first or '').strip() else ''   # clerk indexes 'SMITH JOHN M'
         try:
             qs = self.cs.or_search_qs(' '.join(x for x in (last, first) if x).strip())
             if self.cs.count % 25 == 0:

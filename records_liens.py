@@ -676,9 +676,7 @@ def camoufox_qs(browser, owner_lf, settle=9000):
         last, first = ((owner_lf[0], owner_lf[1]) if not isinstance(owner_lf, str)
                        else (owner_lf, ''))
         box.fill(last.strip())
-        # the clerk indexes 'SMITH JOHN M': a box of 'JOHN MICHAEL' misses the owner, so first given only
-        first = (first or '').split()[0] if (first or '').strip() else ''
-        if first:
+        if first and first.strip():
             for sel in ('#firstName', 'input[name="firstName"]', 'input[placeholder*="First" i]'):
                 try:
                     loc = page.locator(sel).first
@@ -713,6 +711,36 @@ def camoufox_qs(browser, owner_lf, settle=9000):
             page.close()
         except Exception:
             pass
+
+
+def _search_rank(models, folio):
+    """Order two free searches of one owner: parcel found > not, uncapped > capped, some > none."""
+    return (_parcel_in(models, folio), len(models or ()) < 500, bool(models))
+
+
+def free_owner_search(browser, owner_lf, folio=''):
+    """The free name search (cached clerk session / Camoufox), returning (qs, models).
+
+    The full given name goes in the first-name box first: deeds often index it whole, and a short
+    form widens common names into the clerk's 500-oldest cap. Only when that returns no records or
+    misses the parcel is it asked once more with the first given name ('SMITH JOHN M' indexing).
+    The short form never replaces a full-form result that has records and is under the cap with a
+    capped one. Same browser, no paid solve: the 2Captcha path stays the caller's fallback."""
+    qs = camoufox_qs(browser, owner_lf)
+    models = records_by_qs(qs) if qs else None
+    last, first = owner_lf
+    given = (first or '').split()
+    if len(given) < 2 or (models and (not norm_folio(folio) or _parcel_in(models, folio))):
+        return qs, models
+    qs2 = camoufox_qs(browser, (last, given[0]))
+    m2 = records_by_qs(qs2) if qs2 else None
+    if m2 is None:
+        return qs, models
+    if models and len(models) < 500 and len(m2) >= 500:
+        return qs, models                             # a capped short form never beats an uncapped full one
+    if models is None or _search_rank(m2, folio) > _search_rank(models, folio):
+        return qs2, m2
+    return qs, models
 
 
 def mint_and_fetch(owner_lf, budget=70, persist=False):
@@ -2070,12 +2098,11 @@ def _run(a, ap):
                     #    Any failure just falls through to the paid path below; it never ends the run.
                     if cf_browser is not None and not _wider:
                         try:
-                            qs = camoufox_qs(cf_browser, sp)
+                            qs, models = free_owner_search(cf_browser, sp, folio)
                         except Exception as e:
-                            qs = None
+                            qs = models = None
                             print(f'  camoufox errored ({str(e)[:70]}) — falling back to 2Captcha')
                         if qs:
-                            models = records_by_qs(qs)
                             if models is not None:
                                 cf_free += 1
                                 _src = 'camoufox'
@@ -2148,11 +2175,10 @@ def _run(a, ap):
                         continue
                     if cf_browser is not None and not _wider:
                         try:
-                            _qs = camoufox_qs(cf_browser, _sp)
+                            _qs, models = free_owner_search(cf_browser, _sp, folio)
                         except Exception:
-                            _qs = None
+                            _qs = models = None
                         if _qs:
-                            models = records_by_qs(_qs)
                             if models is not None:
                                 cf_free += 1
                                 _src = 'camoufox'

@@ -43,24 +43,68 @@ def test_camoufox_company_search_does_not_fill_first_name():
     assert not any('#firstName' in k for k in browser.page.fills)
 
 
-def test_camoufox_middle_name_owner_fills_first_given_name_only():
-    # the clerk indexes 'SMITH JOHN M'; a first-name box of 'JOHN MICHAEL' misses the owner's own docs
+
+def test_camoufox_middle_name_owner_fills_full_given_name():
     browser = Browser()
     assert r.camoufox_qs(browser, ('ZEBULON', 'QUINTUS ALDOUS'), settle=750) == 'token+value'
-    assert next(v for k, v in browser.page.fills.items() if '#lastName' in k) == 'ZEBULON'
-    assert next(v for k, v in browser.page.fills.items() if '#firstName' in k) == 'QUINTUS'
+    assert next(v for k, v in browser.page.fills.items() if '#firstName' in k) == 'QUINTUS ALDOUS'
 
 
-def test_http_qs_source_sends_first_given_name_only():
-    import clerk_session as cs
+# free_owner_search: invented names and folios; the clerk is a dict of name -> records
+FOLIO = '01-2345-678-9012'
 
-    class FakeClerk:
-        units, count = {}, 1
-        def __init__(self): self.seen = []
-        def or_search_qs(self, name): self.seen.append(name); return 'QS'
 
-    fake = FakeClerk()
-    src = cs.HttpQsSource(fake, log=lambda *_: None)
-    assert src.qs_for(('ZEBULON', 'QUINTUS ALDOUS')) == 'QS'
-    assert src.qs_for(('ACME WIDGET HOLDINGS LLC', '')) == 'QS'
-    assert fake.seen == ['ZEBULON QUINTUS', 'ACME WIDGET HOLDINGS LLC']
+def _rec(folio='99-9999-999-9999'):
+    return {'foliO_NUMBER': folio}
+
+
+class FakeQs:
+    """clerk_session.HttpQsSource stand-in: qs_for returns the name it was asked as the token."""
+    def __init__(self): self.asked = []
+    def qs_for(self, owner_lf):
+        self.asked.append(' '.join(x for x in owner_lf if x)); return self.asked[-1]
+
+
+def _run(monkeypatch, answers, folio=FOLIO):
+    src = FakeQs()
+    monkeypatch.setattr(r, 'records_by_qs', lambda qs: answers.get(qs))
+    qs, models = r.free_owner_search(src, ('ZEBULON', 'QUINTUS ALDOUS'), folio)
+    return src.asked, qs, models
+
+
+def test_full_name_hit_does_not_retry(monkeypatch):
+    asked, qs, models = _run(monkeypatch, {'ZEBULON QUINTUS ALDOUS': [_rec(FOLIO)]})
+    assert asked == ['ZEBULON QUINTUS ALDOUS'] and qs == 'ZEBULON QUINTUS ALDOUS'
+
+
+def test_zero_hit_retries_with_first_given_name(monkeypatch):
+    asked, qs, models = _run(monkeypatch, {'ZEBULON QUINTUS ALDOUS': [],
+                                           'ZEBULON QUINTUS': [_rec(FOLIO), _rec()]})
+    assert asked == ['ZEBULON QUINTUS ALDOUS', 'ZEBULON QUINTUS']
+    assert qs == 'ZEBULON QUINTUS' and len(models) == 2
+
+
+def test_parcel_miss_retries_and_keeps_the_parcel_hit(monkeypatch):
+    asked, qs, _ = _run(monkeypatch, {'ZEBULON QUINTUS ALDOUS': [_rec()],
+                                      'ZEBULON QUINTUS': [_rec(FOLIO)]})
+    assert asked == ['ZEBULON QUINTUS ALDOUS', 'ZEBULON QUINTUS'] and qs == 'ZEBULON QUINTUS'
+
+
+def test_parcel_miss_retry_that_also_misses_keeps_full_form(monkeypatch):
+    _, qs, _ = _run(monkeypatch, {'ZEBULON QUINTUS ALDOUS': [_rec()], 'ZEBULON QUINTUS': [_rec(), _rec()]})
+    assert qs == 'ZEBULON QUINTUS ALDOUS'
+
+
+def test_capped_short_form_never_replaces_uncapped_full_form(monkeypatch):
+    # even when the capped short form happens to carry the parcel
+    _, qs, models = _run(monkeypatch, {'ZEBULON QUINTUS ALDOUS': [_rec()] * 3,
+                                       'ZEBULON QUINTUS': [_rec(FOLIO)] + [_rec()] * 499})
+    assert qs == 'ZEBULON QUINTUS ALDOUS' and len(models) == 3
+
+
+def test_single_given_name_and_company_never_retry(monkeypatch):
+    src = FakeQs()
+    monkeypatch.setattr(r, 'records_by_qs', lambda qs: [])
+    r.free_owner_search(src, ('ZEBULON', 'QUINTUS'), FOLIO)
+    r.free_owner_search(src, ('ACME WIDGET HOLDINGS LLC', ''), FOLIO)
+    assert src.asked == ['ZEBULON QUINTUS', 'ACME WIDGET HOLDINGS LLC']
