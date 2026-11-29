@@ -927,3 +927,4 @@ value_missing.json
 sibling-run.log
 text_sent.json.corrupt-*
 pb-catchup.log
+comps.json.tmp

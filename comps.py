@@ -445,6 +445,15 @@ def _load_miss():
     return data if isinstance(data, dict) else {}
 
 
+def _save_cache(cache):
+    """Atomic write (2026-11-29): the board build reads comps.json with a bare json.load and treats a
+    failed read as NO comps, so a reader landing mid-write dropped every ARV for the night."""
+    tmp = OUT + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(cache, f, indent=0)
+    os.replace(tmp, OUT)
+
+
 def _save_miss(misses):
     tmp = MISS + '.tmp'
     json.dump(misses, open(tmp, 'w', encoding='utf-8'), indent=0)
@@ -474,7 +483,7 @@ def main():
     todo = select_todo(groups, {} if args.all else cache, misses, time.time(), args.limit)
     print(f'{len(todo)} leads to comp ({len(cache)} cached, {len(misses)} recent misses held)')
     if not todo:
-        json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
+        _save_cache(cache)
         return
 
     sw_folios, md_folios = [], []
@@ -515,12 +524,12 @@ def main():
                 why = 'no-parcel' if _subject_for(subs, forms) is None else 'no-sales'
                 misses[case] = {'t': time.time(), 'why': why, 'forms': list(forms)}
         if (ok + fail) % 20 == 0:
-            json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
+            _save_cache(cache)
             _save_miss(misses)
             print(f'  {ok} comped / {fail} without comps...')
         time.sleep(0.25)      # polite — public ArcGIS host throttles bursts
 
-    json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
+    _save_cache(cache)
     _save_miss(misses)
     print(f'comps.json: {len(cache)} total ({ok} new, {fail} without comps)')
 
