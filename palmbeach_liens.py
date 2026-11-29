@@ -896,7 +896,19 @@ def main():
     if not picked:
         return
 
-    if not start_session():
+    # Landmark intermittently answers the first handshake with a 500/fingerprint block even
+    # when the portal recovers minutes later. The lis-pendens sweep already retries this same
+    # session setup; retry here too before declaring the whole Palm Beach lien pass degraded.
+    session_ok = False
+    for attempt in range(4):
+        if start_session():
+            session_ok = True
+            break
+        if attempt < 3:
+            wait = 10 + attempt * 10
+            print(f'  Landmark session attempt {attempt + 1}/4 blocked; retrying in {wait}s...')
+            time.sleep(wait)
+    if not session_ok:
         print('ABORT: no Landmark session (site down / fingerprint block). Try again later.')
         if _queue_ok():
             _queue_unread(picked, out, 'not read: no Landmark session')

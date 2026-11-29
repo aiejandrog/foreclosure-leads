@@ -240,8 +240,6 @@ def enrich_file(path, cache, ttl_s, limit_state):
     # listing's days frozen at the day it was last read. Sorting a list of the SAME dicts: every edit
     # below still lands in `leads`.
     for r in sorted(leads, key=lambda r: sig.refresh_priority(cache.get(_folio(r) or ''), r)):
-        if limit_state['n'] <= 0:
-            break
         k = _folio(r)
         if not k:
             continue
@@ -280,6 +278,10 @@ def enrich_file(path, cache, ttl_s, limit_state):
                 cache[k] = {'s': 'NO-ADDR', 'p': 0, 'd': 0, 'z': 0, 't': now}
                 changed += 1
                 continue
+        # A full live-fetch budget must not prevent this file from receiving fresh cached values
+        # or recording a free NO-ADDR result. Only new Zillow requests consume the capped budget.
+        if limit_state['n'] <= 0:
+            continue
         status, price, days, zest, agent, agent_phone, agent_email, broker = fetch_status(addr)
         fetched += 1
         limit_state['n'] -= 1
@@ -313,14 +315,27 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--limit', type=int, default=0, help='max live fetches this run (0 = unlimited)')
     ap.add_argument('--ttl-days', type=float, default=7.0)
+    ap.add_argument('--county', choices=('miami-dade', 'broward', 'palm-beach'),
+                    help='refresh only this county; its full --limit is available for recovery runs')
     ap.add_argument('--lp-limit', type=int, default=0,
                     help='extra live fetches for lis pendens rows (lp_leads.json), which were never looked up')
     a = ap.parse_args()
     base = os.path.dirname(os.path.abspath(__file__))
     cache = _load_cache()
-    limit_state = {'n': a.limit if a.limit > 0 else 10 ** 9}
-    for fn in ('leads_final.json', 'broward_leads.json', 'palmbeach_leads.json'):
-        enrich_file(os.path.join(base, fn), cache, a.ttl_days * 86400, limit_state)
+    files = ('leads_final.json', 'broward_leads.json', 'palmbeach_leads.json')
+    county_files = {'miami-dade': 'leads_final.json', 'broward': 'broward_leads.json',
+                    'palm-beach': 'palmbeach_leads.json'}
+    if a.county:
+        files = (county_files[a.county],)
+    # Split a capped live-fetch budget across the counties. A single shared counter with
+    # sequential files let Miami-Dade and Broward exhaust all 120 requests before Palm Beach
+    # was reached, leaving its status stale indefinitely. Cached values are still reapplied to
+    # every file regardless of each file's live-fetch allowance.
+    per_file, extra = (divmod(a.limit, len(files)) if a.limit > 0 and not a.county
+                       else ((a.limit, 0) if a.limit > 0 else (0, 0)))
+    for i, fn in enumerate(files):
+        allowance = (per_file + (1 if i < extra else 0)) if a.limit > 0 else 10 ** 9
+        enrich_file(os.path.join(base, fn), cache, a.ttl_days * 86400, {'n': allowance})
     if a.lp_limit > 0:
         # Fresh filings are the newest, warmest leads and were the one population never checked for a
         # listing. Own budget, so the auction rows above cannot starve it. The file is rebuilt every
