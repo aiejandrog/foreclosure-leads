@@ -6853,8 +6853,9 @@ function smsMsg(r, lang, tone){
   const B = _textBodies({first: first, sender: sN, stEN: stEN, stES: stES,
                          td: td, lp: lp, tone: tone, days: _saleDays(r)});
   if(lang==='en') return B.en;
-  if(lang==='es') return B.es;
-  return B.en+'\n\n'+B.es;
+  // es is '' while the notice is English-only; never hand the composer a blank body.
+  if(lang==='es') return B.es || B.en;
+  return B.es ? B.en+'\n\n'+B.es : B.en;
 }
 /* ══════ TEXT BODIES — ONE SOURCE FOR THE BOARD AND THE PHONE ══════════════════════════════════
    EXTRACTED, NOT COPIED (call_mode.extract_text_js, anchored on the two function lines below).

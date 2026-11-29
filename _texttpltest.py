@@ -305,6 +305,22 @@ rec('every phone text carries the let-me-know line exactly once',
         for k in ('cold', 'urgent', 'lp', 'follow', 'last')))
 rec('a balloon row still gets the page ladder, not foreclosure copy', PH['bal'] == 'LADDER:balloon cold', PH['bal'])
 
+# The board's own composer, end to end. 2026-11-29 audit: _textBodies hands back es: '' and smsMsg
+# returned it raw, so the Espanol button opened a BLANK composer that was still logged as a text
+# (24h cap, 3-text ladder) and carried no let-me-know line; 'both' trailed two blank lines.
+BS = node(BLOCK + '\n' + extract(TPL_SRC, 'smsMsg') + r"""
+var sender = {name:'Test Sender'}, SENDER_DEFAULTS = {name:'Test Sender'};
+function _smsFirst(r){ return 'Juan'; }
+function _smsStreet(r, l){ return '100 NW 1st Ave'; }
+function _saleDays(r){ return 40; }
+var r = {auction:'11/20/2026', st:''};
+console.log(JSON.stringify({en: smsMsg(r,'en','cold'), es: smsMsg(r,'es','cold'), both: smsMsg(r,'both','cold')}));
+""")
+for _l in ('es', 'both'):
+    rec('board smsMsg(%s) is never blank and carries the let-me-know line' % _l,
+        BS[_l].strip() != '' and BS[_l].count(_OPT_EN) == 1, repr(BS[_l][:120]))
+    rec('board smsMsg(%s) has no trailing blank lines' % _l, BS[_l] == BS[_l].rstrip(), repr(BS[_l][-40:]))
+
 # ─────────────────────────────────────────────────────────── 6. the whole page still assembles
 sync_js = C.extract_sync_js(TPL_SRC)
 funnel_js = C.extract_funnel_js(TPL_SRC)
