@@ -51,6 +51,7 @@ OUT = os.path.join(HERE, 'code_lien_amounts.json')
 COUNTY = 'MIAMI-DADE'
 DEFAULT_LIMIT = 25          # documents fetched per run; the county image endpoint is free but shared
 PAUSE_S = 1.0               # between fetches
+CHECKPOINT_EVERY = 5        # fetches between mid-run saves, so a crash keeps what was read
 PARSER_VERSION = 1          # bump when parse_lien_text changes, so cached parses are redone
 
 LABEL = ('ESTIMATE, not a payoff: computed from the recorded lien (amount + daily fine x days). '
@@ -314,8 +315,10 @@ def _load(path, default):
 
 
 def run(limit=DEFAULT_LIMIT, fetch=True, as_of=None, code_liens=None, out_path=OUT,
-        collector=None, ocr='default', index=None, pause=PAUSE_S, log=print):
+        collector=None, ocr='default', index=None, pause=PAUSE_S, log=print,
+        checkpoint_every=CHECKPOINT_EVERY):
     """One pass. Returns the result dict that was written."""
+    import requests
     as_of = as_of or dt.date.today()
     code_liens = _load(CODE_LIENS, {}) if code_liens is None else code_liens
     prior = _load(out_path, {})
@@ -332,17 +335,22 @@ def run(limit=DEFAULT_LIMIT, fetch=True, as_of=None, code_liens=None, out_path=O
         old = rows.get(key) or {}
         done = old.get('parser_version') == PARSER_VERSION and old.get('read_status') == 'read'
         if not done and fetch and fetched < limit and (old.get('read_status') != 'read'):
-            text, meta = read_lien(folio, book, page, index, collector=collector, ocr=ocr)
+            try:
+                text, meta = read_lien(folio, book, page, index, collector=collector, ocr=ocr)
+            except requests.RequestException as exc:
+                # A county 500 on one lien is that lien's gap, not the run's; it retries next run
+                # because read_status stays != 'read'. read_lien passes no queue, so no lease is left.
+                code = getattr(getattr(exc, 'response', None), 'status_code', None)
+                text, meta = '', {'status': 'fetch_error',
+                                  'reason': 'HTTP %s' % code if code else type(exc).__name__}
+            old = _lien_row(old, folio, case, book, page, text, meta, as_of)
             if meta['status'] != 'not_in_index':
                 fetched += 1
                 if pause:
                     time.sleep(pause)
-            old = {'folio': folio, 'code_case': case, 'book': book, 'page': page,
-                   'read_status': meta['status'], 'read_reason': meta.get('reason') or '',
-                   'rec_date': meta.get('rec_date') or old.get('rec_date') or '',
-                   'doc_type': meta.get('doc_type') or '', 'pages_unread': meta.get('pages_unread') or [],
-                   'parser_version': PARSER_VERSION, 'read_on': as_of.isoformat(),
-                   'parsed': parse_lien_text(text) if text else None}
+                if checkpoint_every and fetched % checkpoint_every == 0:
+                    rows[key] = old
+                    _write(rows, liens, fetched, as_of, out_path)
         old.setdefault('folio', folio)
         old.setdefault('code_case', case)
         old.setdefault('book', book)
@@ -353,6 +361,27 @@ def run(limit=DEFAULT_LIMIT, fetch=True, as_of=None, code_liens=None, out_path=O
         else:
             old['estimate'] = None
         rows[key] = old
+    result = _write(rows, liens, fetched, as_of, out_path)
+    counts = result['counts']
+    log('code_lien_amounts: %d recorded lien(s), %d fetched this run, %s'
+        % (len(liens), fetched, ', '.join('%s %d' % kv for kv in sorted(counts.items())) or 'none'))
+    return result
+
+
+def _lien_row(old, folio, case, book, page, text, meta, as_of):
+    """The cache row for one lien just read (or just failed)."""
+    row = {'folio': folio, 'code_case': case, 'book': book, 'page': page,
+           'read_status': meta['status'], 'read_reason': meta.get('reason') or '',
+           'rec_date': meta.get('rec_date') or old.get('rec_date') or '',
+           'doc_type': meta.get('doc_type') or '', 'pages_unread': meta.get('pages_unread') or [],
+           'parser_version': PARSER_VERSION, 'read_on': as_of.isoformat(),
+           'parsed': parse_lien_text(text) if text else None}
+    row['estimate'] = estimate(row['parsed'], row['rec_date'] or None, as_of) if row['parsed'] else None
+    return row
+
+
+def _write(rows, liens, fetched, as_of, out_path):
+    """Atomic write of the whole cache; also the mid-run checkpoint."""
     counts = {}
     for r in rows.values():
         k = (r.get('estimate') or {}).get('status') or r.get('read_status')
@@ -365,8 +394,6 @@ def run(limit=DEFAULT_LIMIT, fetch=True, as_of=None, code_liens=None, out_path=O
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(result, fh, indent=1)
     os.replace(tmp, out_path)
-    log('code_lien_amounts: %d recorded lien(s), %d fetched this run, %s'
-        % (len(liens), fetched, ', '.join('%s %d' % kv for kv in sorted(counts.items())) or 'none'))
     return result
 
 

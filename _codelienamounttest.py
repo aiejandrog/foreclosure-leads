@@ -178,6 +178,72 @@ try:
 finally:
     C.read_lien = _real
 
+# ------------------------------------------- 4b. an HTTP error on one lien does not kill the run
+print('\nHTTP ERROR')
+import requests  # noqa: E402
+
+
+class HttpErrCollector:
+    """The OR image endpoint answering 500, the way document_collectors' raise_for_status does."""
+    def retrieve_document(self, record):
+        resp = requests.Response()
+        resp.status_code = 500
+        raise requests.HTTPError('500 Server Error', response=resp)
+
+
+HIT = {'reC_BOOK': '31000', 'reC_PAGE': '1234', 'doC_TYPE': 'LIEN', 'reC_DATE': '2025-04-10'}
+out3 = os.path.join(tmp, 'c.json')
+try:
+    r3 = C.run(limit=5, as_of=AS_OF, code_liens=CL, out_path=out3,
+               index=FakeIndex({'31000/1234': HIT}), collector=HttpErrCollector(), ocr=None,
+               pause=0, log=lambda *a: None)
+    crashed = None
+except Exception as exc:  # noqa: BLE001
+    r3, crashed = None, repr(exc)
+rec('an HTTP 500 on one lien does not kill the run', crashed is None, crashed)
+if r3:
+    row3 = r3['liens']['31000/1234']
+    rec('...it is recorded as fetch_error with the HTTP code',
+        row3['read_status'] == 'fetch_error' and row3['read_reason'] == 'HTTP 500', row3)
+    rec('...the other liens are still written', r3['liens']['32000/55']['read_status'] == 'not_in_index')
+    rec('...and counted', r3['counts'].get('fetch_error') == 1, r3['counts'])
+    calls.clear()
+    C.read_lien = fake_read
+    try:
+        C.run(limit=5, as_of=AS_OF, code_liens=CL, out_path=out3, index=FakeIndex({}), ocr=None,
+              pause=0, log=lambda *a: None)
+    finally:
+        C.read_lien = _real
+    rec('...and it is retried on the next run', ('31000', '1234') in calls, calls)
+
+# checkpoint: a crash that is not a RequestException still leaves the reads before it on disk
+CL9 = {'f%d' % i: [{'case': 'K%d' % i, 'lien': True, 'lienRef': '%d/1' % (40000 + i)}] for i in range(9)}
+out4 = os.path.join(tmp, 'd.json')
+seen = []
+
+
+def boom_read(folio, book, page, index, collector=None, ocr=None):
+    seen.append(book)
+    if len(seen) == 7:
+        raise RuntimeError('simulated crash')
+    return T1, {'status': 'read', 'rec_date': '2025-04-10', 'doc_type': 'LIEN', 'pages_unread': []}
+
+
+C.read_lien = boom_read
+try:
+    C.run(limit=20, as_of=AS_OF, code_liens=CL9, out_path=out4, index=FakeIndex({}), ocr=None,
+          pause=0, log=lambda *a: None, checkpoint_every=5)
+except RuntimeError:
+    pass
+except TypeError as exc:
+    rec('run() takes checkpoint_every', False, exc)
+finally:
+    C.read_lien = _real
+saved = C._load(out4, {})
+rec('a checkpoint keeps the first reads when a later one crashes',
+    sum(1 for r in (saved.get('liens') or {}).values() if r.get('read_status') == 'read') >= 5,
+    len(saved.get('liens') or {}))
+
 # ---------------------------------------------------------------- 5. wiring
 print('\nWIRING')
 src = lambda f: open(os.path.join(HERE, f), encoding='utf-8', errors='replace').read()  # noqa: E731
