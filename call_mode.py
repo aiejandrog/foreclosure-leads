@@ -1959,6 +1959,11 @@ def _call_equity_parts(d):
         parts = _DF.known_debt_of(d)['parts']
     except Exception:
         return eq, 0
+    # NO VALUE IS NO EQUITY FIGURE (2026-11-29 audit): county_leads and qualify() write eq=0 when the row
+    # has no market value, which read here as a KNOWN 0% -- 165 rows (28 inside the call window) ranked
+    # as confirmed-zero instead of unknown. Same rule as the unposted judgment above: unknown, not zero.
+    if not (basis and basis > 0):
+        return None, 0
     low = str(d.get('orconf') or '').strip().lower() == 'low'
     owed = sum(p['usd'] for p in parts if p.get('kind') == 'judgment')
     chain = 0 if low else sum(p['usd'] for p in parts if p.get('kind') != 'judgment')

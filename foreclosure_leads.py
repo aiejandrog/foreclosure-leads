@@ -2556,7 +2556,15 @@ def make_tracker(leads):
     restore_stays_from_cache(leads)
     slim = []
     for r in leads:
-        _ft = _fc_type(r.get('Case #', ''))          # HOA (whole 1st mortgage survives) vs MORTGAGE foreclosure
+        # HOA (whole 1st mortgage survives) vs MORTGAGE foreclosure. The case PREFIX alone cannot tell an
+        # association suing in circuit court (-CA-) from a lender, so the recorded chain's own type wins
+        # when it has one: records_liens classifies by case type AND plaintiff (a lender never reads as an
+        # association). 2026-11-29 audit: 32 Miami-Dade rows had chain type HOA but shipped MORTGAGE, 17 of
+        # them with no mortgage-risk flag on a case whose first mortgage survives the sale.
+        _ft = (((rl.get(r.get('Case #', '')) or {}).get('ftype') or '').strip().upper()
+               if (rl.get(r.get('Case #', '')) or {}).get('conf') != 'bd' else '')
+        if _ft not in ('HOA', 'MORTGAGE'):
+            _ft = _fc_type(r.get('Case #', ''))
         d = {
             'tier': r.get('tier',''), 'score': r.get('score',0),
             'auction': r.get('AuctionDate',''), 'days': r.get('days_to_auction',0),
@@ -2923,8 +2931,12 @@ def make_tracker(leads):
                         _d['tier'] = 'C'
                     # A lis pendens row has no judgment, so "verified real senior equity" cannot be said of
                     # it: its equity stays an estimate (eqfake) whatever the chain found.
+                    # An unknown judgment or a row with no street keeps the caps county_leads._value_metrics
+                    # put on it (2026-11-29 audit): this branch rebuilt the score WITHOUT them, so such a
+                    # row could climb to Tier B on a chain read alone.
                     elif (_h and _h.get('ftype') == 'MORTGAGE' and not _h.get('surv') and not _suspect_ratio
-                          and _d.get('st') != 'LP'):
+                          and _d.get('st') != 'LP' and not _d.get('ju')
+                          and str(_d.get('addr') or '').strip()):
                         _d['mr'] = False; _d['eqfake'] = False                  # verified real senior equity
                         if (_d.get('ctype') or '').upper().startswith('HOA'): _d['ctype'] = 'Bank/Mortgage'
                         # Mirror the HOA-side downward re-tier — but UPWARD: the pipeline had ZEROED

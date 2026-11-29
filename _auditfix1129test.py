@@ -61,5 +61,17 @@ rows0, _ = call_mode.call_rows([NOPH, UNL, UNL_PH, UNL_DNC, TS], None, None)
 check('without a lookup sink nothing new reaches the dial queue',
       not ({UNL['case'], UNL_PH['case'], UNL_DNC['case'], TS['case']} & {r['c'] for r in rows0}))
 
+# ---- rest of the 2026-11-29 audit ----
+check('a lead with no value has UNKNOWN equity, not a known 0%', call_mode._call_equity_parts({'eq': 0, 'value': 0}) == (None, 0))
+check('a lead with a value keeps its equity', call_mode._call_equity_parts({'eq': 40, 'value': 400000, 'judg': 100000})[0] == 40.0)
+
+_src = open(os.path.join(HERE, 'foreclosure_leads.py'), encoding='utf-8').read()
+check("MD bake: the recorded chain's foreclosure type wins over the case prefix",
+      "(rl.get(r.get('Case #', '')) or {}).get('ftype')" in _src and "_ft not in ('HOA', 'MORTGAGE')" in _src)
+check('county re-score cannot lift an unknown-judgment or street-less row',
+      "and not _d.get('ju')" in _src and "str(_d.get('addr') or '').strip()):" in _src)
+check('sibling tool: --stale-days re-checks entries older than N days, oldest first',
+      "'--stale-days' in args" in open(os.path.join(HERE, 'sibling_cases.py'), encoding='utf-8').read())
+
 print('\n%s' % ('all passed' if not FAIL else '%d FAILED' % len(FAIL)))
 sys.exit(1 if FAIL else 0)

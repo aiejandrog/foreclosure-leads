@@ -47,6 +47,7 @@ OUTPUT sibling_cases.json (committed — public court data, no PII beyond the pu
 Run:  python sibling_cases.py --all            # every MD lead with a cached token
       python sibling_cases.py --case 2026-003288-CA-01
       python sibling_cases.py --all --refresh  # re-check even cached entries
+      python sibling_cases.py --stale-days 14 --limit 60   # nightly: new leads + the oldest checks first
 """
 import json, os, re, sys, time, datetime
 
@@ -230,6 +231,12 @@ def main():
         print(f'recomputed {len(out)} | CLAIMED {n_claimed}')
         return
     refresh = '--refresh' in args
+    # --stale-days N: re-check entries older than N days (2026-11-29). A sibling case settles or sells
+    # over weeks, so a CLAIMED verdict from July says nothing about December; the nightly schedule
+    # (queued for refresh-dealflow.bat) re-reads the oldest first within --limit.
+    stale_days = 0
+    if '--stale-days' in args:
+        stale_days = int(args[args.index('--stale-days') + 1])
     limit = 0
     if '--limit' in args:
         limit = int(args[args.index('--limit') + 1])
@@ -250,8 +257,17 @@ def main():
         if one and c != one:
             continue
         if not one and not refresh and c in out:
-            continue
+            if not stale_days:
+                continue
+            try:
+                age = (datetime.datetime.now() - datetime.datetime.fromisoformat(str(out[c].get('checked') or ''))).days
+            except ValueError:
+                age = 10 ** 6
+            if age < stale_days:
+                continue
         todo.append(r)
+    if stale_days:                       # oldest check first, so a capped run always advances
+        todo.sort(key=lambda r: str((out.get(r.get('case') or r.get('Case #')) or {}).get('checked') or ''))
     if limit:
         todo = todo[:limit]
     print(f'{len(todo)} lead(s) to check ({len(out)} cached, {len(qs_cache)} owner tokens)')

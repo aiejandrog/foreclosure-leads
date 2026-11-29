@@ -641,5 +641,192 @@
   "checked": "2026-07-28T17:22",
   "sibs": [],
   "claimed": false
+ },
+ "2025-016153-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-014725-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-006910-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-008183-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2024-016641-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-025010-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2023-002984-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2026-005526-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2026-007613-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2026-011512-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2023-000295-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2024-015866-CA-01": {
+  "checked": "2026-11-29T14:49",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-013935-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2021-024188-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2026-005611-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2023-027829-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2020-016844-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2024-010246-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2010-012099-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [
+   {
+    "case": "2026-140763-CC-05",
+    "type": "Mortgage/Real Property Foreclosure (County $15,001 - $30K)",
+    "status": "OPEN",
+    "plaintiff": "The Four Ambassadors Inc",
+    "filed": "10/20/2026",
+    "sold": false,
+    "tpb": "",
+    "cert_sale": "",
+    "cert_title": "",
+    "cert_disb": "",
+    "conf": "med"
+   },
+   {
+    "case": "2009-068326-CA-01",
+    "type": "z DO NOT USE - Legacy Mortgage Foreclosure",
+    "status": "CLOSED",
+    "plaintiff": "Wells Fargo Bank N A (tr)",
+    "filed": "09/14/2009",
+    "sold": true,
+    "tpb": "",
+    "cert_sale": "09/16/2010",
+    "cert_title": "09/28/2010",
+    "cert_disb": "09/28/2010",
+    "conf": "med"
+   }
+  ],
+  "claimed": true
+ },
+ "2024-009868-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-022711-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2024-023378-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-001383-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2026-000043-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-016935-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-022165-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-020088-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2015-024173-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2014-031949-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2025-018678-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2023-011716-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
+ },
+ "2023-017995-CA-01": {
+  "checked": "2026-11-29T14:50",
+  "sibs": [],
+  "claimed": false
  }
 }
