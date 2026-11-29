@@ -137,6 +137,15 @@ def state_of(chain, lead=None):
     # carry, so the chain is incomplete and cannot be a FACT. Only ever demotes.
     if st in FACT and chain.get('xs_conflict'):
         return 'unpriced'
+    # THE LENDER'S COMPLAINT NAMES A DEBT THE CHAIN DOES NOT CARRY (complaint_gap.py, 2026-11-29). The
+    # foreclosed mortgage or a junior lien the lawsuit lists by book/page is missing from the chain, so
+    # the chain is incomplete: a priced total understates the debt (a ceiling at best), and a clear is
+    # disproved outright. Only ever demotes.
+    if chain.get('cmp_missing'):
+        if st == 'clear':
+            return 'none'
+        if st == 'priced':
+            return 'unpriced'
     # A SEARCH THAT STOPPED EARLY (trap fixture 2026-10-12). The Miami index returns at most 500
     # records, oldest first, so a full page is missing the NEWEST recordings, the loans most likely
     # still open. The loans it did find are real, but the total is not established: UNVERIFIED,

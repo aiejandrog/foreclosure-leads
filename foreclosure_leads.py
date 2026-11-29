@@ -2455,6 +2455,8 @@ def make_tracker(leads):
         try: rl = json.load(open(_rlf, encoding='utf-8'))
         except Exception: rl = {}
     _XC_CACHE = _xc.load_cache()          # second-source lien rows (DEALFLOW_DIR); empty when never fetched
+    import complaint_gap as _cgap
+    _CMP_GAP = _cgap.load()
     # A chain traced before records_liens.dedupe_records (2026-09-23) can list one mortgage twice,
     # and its junior/surviving totals then count that debt twice. records_liens re-pulls those
     # first; until it has, the chain is not allowed to read as verified — LOW confidence is the
@@ -2693,6 +2695,7 @@ def make_tracker(leads):
         # verified-clear lead sat invisible next to a guess. Stamped before the liens gate below
         # so it is set even when that gate skips.
         rlh = _xc.stamp(rlh, r.get('Case #', ''), _XC_CACHE)
+        rlh = _cgap.stamp(rlh, r.get('Case #', ''), _CMP_GAP)    # the complaint names a debt the chain lacks
         _es.apply(d, rlh)
         if rlh and rlh.get('liens'):
             d['orliens'] = rlh.get('liens', [])          # the recorded mortgage chain (open/satisfied + amounts)
@@ -2958,6 +2961,7 @@ def make_tracker(leads):
                 # EQUITY STATE for the county lanes too — same rule, same module, no drift.
                 # This is the path that was hiding 19 VERIFIED-CLEAR Broward leads and 226
                 # Palm Beach ceiling-only chains behind an empty cell.
+                _h = _cgap.stamp(_h, _d.get('case', ''), _CMP_GAP)    # complaint_gap: only ever demotes
                 _es.apply(_d, _h)
                 if _h and _h.get('liens'):
                     _d['orliens'] = _h.get('liens', [])
