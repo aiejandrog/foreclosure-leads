@@ -76,6 +76,9 @@ _cache, _net_calls, _dry = {}, [0], [False]
 
 # ---- endpoint --------------------------------------------------------------------------------
 _ERRS = [0]      # transport failures inside one resolve() — see _run
+_API_FAILURES = [0]  # consecutive failed queries across this run; circuit-break a dead service
+_API_BREAKER_OPEN = [False]
+API_BREAKER_AFTER = 3       # individual HTTP/JSON attempts, not whole lead rows
 
 
 def q(where):
@@ -85,6 +88,8 @@ def q(where):
     if where in _cache:
         rows = _cache[where]
         return rows, len(rows) >= CAP
+    if _API_BREAKER_OPEN[0]:
+        return None, False                 # outage already established; preserve old rows, retry next run
     if _dry[0]:
         return None, False                       # dry-run: cache miss is reported, never fetched
     p = {'where': where, 'outFields': FIELDS, 'returnGeometry': 'false',
@@ -96,10 +101,18 @@ def q(where):
             if 'features' in j:
                 rows = [f['attributes'] for f in j['features']]
                 _cache[where] = rows
+                _API_FAILURES[0] = 0
                 return rows, len(rows) >= CAP
             print('   ! api error:', str(j)[:160])
         except Exception as e:
             print('   ! http error:', str(e)[:120])
+        _API_FAILURES[0] += 1
+        if _API_FAILURES[0] >= API_BREAKER_AFTER:
+            _API_BREAKER_OPEN[0] = True
+            print('   ! PaGis circuit breaker opened after %d consecutive failed requests; '
+                  'remaining uncached rows stay unknown and keep their prior resolutions.'
+                  % _API_FAILURES[0])
+            break
         time.sleep(1.5)
     return None, False                            # exhausted retries -> unknown, NOT empty
 
@@ -714,6 +727,8 @@ def main():
         try: _cache = json.load(open(CACHE, encoding='utf-8'))
         except Exception: _cache = {}
     _dry[0] = args.dry_run
+    _API_FAILURES[0] = 0
+    _API_BREAKER_OPEN[0] = False
 
     recs = json.load(open(SRC, encoding='utf-8'))
     # Multi-county file since 2026-08-11: this resolver's parcel layer, column schema and
