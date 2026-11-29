@@ -198,6 +198,28 @@ with tempfile.TemporaryDirectory() as td:
     rec('7m: a none from another rung is left alone, and Palm Beach rows are not asked',
         got['CACE-26-000104'] == pinned and '502026CA000101XXXAMB' not in got and counts == {'high': 1}, counts)
 
+# 7n-7q (integration 11-29): broward_resolve now stamps its 'none' with asked=today and v=RESOLVER_V and runs just
+# before this step, so a _due-gated roll step would never see a BCPA none again.
+with tempfile.TemporaryDirectory() as td:
+    src, out = os.path.join(td, 'lis.json'), os.path.join(td, 'addr.json')
+    json.dump([{'county': 'BROWARD', 'case': 'CACE-26-000201', 'owner': 'DOE, JANE Q'},
+               {'county': 'BROWARD', 'case': 'CACE-26-000202', 'owner': 'ROE, PAT'}], open(src, 'w'))
+    bcpa_none = {'confidence': 'none', 'county': 'BROWARD', 'evidence': 'BCPA: 0 hits', 'asked': '2026-11-29', 'v': PN.RESOLVER_V}
+    json.dump({'CACE-26-000201': dict(bcpa_none), 'CACE-26-000202': dict(bcpa_none)}, open(out, 'w'))
+    fb = roll({'DOE,JANE': [bparcel('504200000010', 'DOE,JANE Q', hs=50000)]})
+    today = dt.date(2026, 11, 29)
+    counts = PN.run(src=src, out=out, fetch=fb, pause=0, today=today, say=lambda *a: None, county='BROWARD')
+    got = json.load(open(out))
+    rec('7n: a BCPA none stamped today is still asked on the roll the same night',
+        got['CACE-26-000201'].get('rung') == 'br-roll' and got['CACE-26-000201']['confidence'] == 'high', got['CACE-26-000201'])
+    rec("7o: the roll's own none is tagged br-roll", got['CACE-26-000202']['confidence'] == 'none'
+        and got['CACE-26-000202'].get('rung') == 'br-roll', got['CACE-26-000202'])
+    again = PN.run(src=src, out=out, fetch=fb, pause=0, today=today, say=lambda *a: None, county='BROWARD')
+    rec('7p: the next night the roll does not re-ask its own none', again == {}, again)
+    rec('7q: BCPA re-asks a br-roll none after the retry wait, not before',
+        not PN._due(got['CACE-26-000202'], today)
+        and PN._due(got['CACE-26-000202'], today + dt.timedelta(days=PN.RETRY_NONE_DAYS)))
+
 # ---- 6. the Call Mode card --------------------------------------------------------------------------------------
 import call_mode as CM  # noqa: E402
 rec('6a: the row carries complaint figures and the recorded mortgage, no party name',

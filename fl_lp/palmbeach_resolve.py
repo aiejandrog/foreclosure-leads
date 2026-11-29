@@ -626,8 +626,10 @@ def run(limit=0, src=SRC, out=OUT, fetch=None, pause=PAUSE_S, today=None, say=pr
             prev = {}
     todo = [r for r in recs if _due(prev.get(r['case']), today)]
     if county == 'BROWARD':
-        # BCPA (broward_resolve.py) asks every new Broward case first; the roll is asked only for its 'none' rows
-        todo = [r for r in todo if isinstance(prev.get(r['case']), dict)
+        # BCPA (broward_resolve.py) asks every new Broward case first; the roll is asked only for its 'none' rows.
+        # Not through _due: BCPA runs just before this and stamps asked=today, which _due reads as not due yet.
+        # A rung-less none is one the roll has not answered since BCPA did; the roll's own none is tagged br-roll.
+        todo = [r for r in recs if isinstance(prev.get(r['case']), dict)
                 and prev[r['case']].get('confidence') == 'none' and not prev[r['case']].get('rung')]
     if limit:
         todo = todo[:limit]
@@ -649,6 +651,8 @@ def run(limit=0, src=SRC, out=OUT, fetch=None, pause=PAUSE_S, today=None, say=pr
         res.update({'case': rec['case'], 'lpOwner': rec.get('owner') or '',
                     'legal': rec.get('legal') or '', 'county': county,
                     'asked': today.isoformat(), 'v': RESOLVER_V})
+        if county == 'BROWARD' and res.get('confidence') == 'none' and not res.get('unreachable'):
+            res['rung'] = rung                         # asked here: left to BCPA's 30-day retry, not re-asked nightly
         prev[rec['case']] = res
         counts[res['confidence']] = counts.get(res['confidence'], 0) + 1
         if i % 25 == 0 or i == len(todo):
