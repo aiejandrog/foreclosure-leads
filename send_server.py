@@ -2542,6 +2542,11 @@ class Handler(BaseHTTPRequestHandler):
                         rows = json.load(open(path, encoding='utf-8')) or []
                     except Exception:
                         rows = []          # a corrupt ledger must never block recording a send
+                        try:               # ...but never DESTROY the history: park the unreadable file first
+                            import shutil
+                            shutil.copy2(path, path + '.corrupt-' + dt.datetime.now().strftime('%Y%m%d%H%M%S'))
+                        except Exception:
+                            pass
                 if not isinstance(rows, list):
                     rows = []
                 rows.append(rec)
