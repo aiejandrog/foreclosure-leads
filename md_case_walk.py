@@ -167,6 +167,9 @@ def walk(rows, state, fwd=400, back=600, year=YEAR, pull=None, pause=PAUSE_S, ki
         cur['back'] = max(held) if held else 0
     out, rep = [], {'looked': 0, 'found': 0, 'foreclosures': 0, 'closed': 0, 'errors': 0,
                     'frontier': False, 'unreachable': False, 'skipped_held': 0}
+    # The walk is the only writer to leads-run.log for 30+ minutes; with no line, the progress window
+    # (refresh_progress STALL_S) calls a healthy walk STALLED. Time-based: one lookup can take ~61 s.
+    last = [time.time()]
 
     def one(seq):
         if seq in held:
@@ -174,6 +177,10 @@ def walk(rows, state, fwd=400, back=600, year=YEAR, pull=None, pause=PAUSE_S, ki
             return 'held'
         st, j = lookup(case_no(year, seq), pull)
         rep['looked'] += 1
+        if time.time() - last[0] >= 60:
+            say('md_case_walk: ... looked %d, %d exist, %d open foreclosure(s), %d error(s), cursors fwd %s back %s'
+                % (rep['looked'], rep['found'], rep['foreclosures'], rep['errors'], cur['fwd'], cur['back']))
+            last[0] = time.time()
         if pause:
             time.sleep(pause)
         if st == 'found':

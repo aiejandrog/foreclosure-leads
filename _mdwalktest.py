@@ -182,6 +182,25 @@ with tempfile.TemporaryDirectory() as td:
     counts2 = PN.run(src=src, out=out, fetch=fetch, pause=0, today=dt.date(2026, 11, 17), say=lambda *a: None, county='MIAMI-DADE')
     rec('5d: a resolved case is not asked again', counts2 == {}, counts2)
 
+# ---- 5h. heartbeat: a long walk must write to the log, or the progress window calls it STALLED ----------------
+_clock = [1000.0]
+_real_time = W.time.time
+W.time.time = lambda: (_clock.__setitem__(0, _clock[0] + 61) or _clock[0])
+said = []
+try:
+    W.FRONTIER_RUN = 3
+    W.walk(HELD, {}, fwd=10, back=5, pull=make_pull(COURT), pause=0, kind_of=KIND, say=said.append)
+finally:
+    W.time.time = _real_time
+    W.FRONTIER_RUN = orig
+beats = [s for s in said if 'looked' in s]
+rec('5h: a walk that runs past 60 s prints a counts-only heartbeat', len(beats) >= 2, said[:3])
+rec('5i: the heartbeat carries no party name',
+    beats and not any(w in s for s in beats for w in ('SMITH', 'BANK', 'TENANT', 'JOHN')), beats[:2])
+quiet = []
+W.walk(HELD, {}, fwd=3, back=0, pull=make_pull(COURT), pause=0, kind_of=KIND, say=quiet.append)
+rec('5j: a short walk prints no heartbeat', not quiet, quiet)
+
 # ---- 6. wiring --------------------------------------------------------------------------------------------------
 ref = open(os.path.join(HERE, 'lp_refresh.py'), encoding='utf-8').read()
 i_w, i_r, i_m = ref.find("'md_case_walk.py'"), ref.find("run('RESOLVE (lp_resolve)'"), ref.find("'--county', 'miami'")
