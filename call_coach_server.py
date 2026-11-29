@@ -485,23 +485,24 @@ PB_CORE_PULL = (
 # opening words (defaults to t). Plain regexes, lower-case text.
 SIT_TOPICS = {
     "attorney": (r"lawyer|attorney|abogad|legal", None),
-    "bank": (r"\bbank|lender|modif|loss mit|working with (me|us)|in review|forbearance|mortgage company", None),
+    "bank": (r"\bbank|\bbanco|prestamista|lender|modif|loss mit|working with (me|us)|in review|forbearance|mortgage company", None),
     "handled": (r"handl|taken care|take care of it|under control|figured out|got a plan|have a plan|my plan|figure it out|"
                 r"we'?re (good|fine|ok)|all set", r"handled|have a plan|figure it out"),
     "money": (r"money (is )?coming|refund|settlement|lend(ing)? (me|us|it)|brother|sister|retirement|401|check (is )?coming|"
               r"catch (it |them )?up|reinstat|get the money|pay it off", r"money is coming|refund|catching it up|reinstat|lending"),
     "notint": (r"not (even |really |that |at all )*interested|no interest|no me interesa|no estoy interesad", r"not interested"),
     "pay": (r"for free|get paid|out of it|pay you|no money|afford|your fee|cost me|charge|the catch", r"works for free|get out of it"),
-    "busy": (r"\bbusy\b|call (me )?(back|later)|bad time|no time|in the middle of|another day|driving|at work|not a good time",
+    "busy": (r"\bbusy\b|call (me )?(back|later)|bad time|no time|in the middle of|another day|driving|at work|not a good time|"
+             r"ocupad|ll[aá]meme (despu[eé]s|luego|m[aá]s tarde)|otro d[ií]a|manejando|en el trabajo|no es buen momento",
              r"busy|call me later|another day"),
     "think": (r"think about|thinking about|sleep on", r"think about"),
     "spouse": (r"\bwife|husband|\bmom\b|mother|\bdad\b|father|spouse|partner|esposa|esposo|my family", r"wife|husband|mother"),
-    "scam": (r"scam|who (is|are) (this|you)|how did you get|legit|fraud|real company|trust you|who do you work", r"scam|who are you|legit"),
+    "scam": (r"scam|estafa|fraude|c[oó]mo consigui[oó]|qui[eé]n (es|habla)|who (is|are) (this|you)|how did you get|legit|fraud|real company|trust you|who do you work", r"scam|who are you|legit"),
     "others": (r"(other|three|bunch of|lot of|so many) (of you|people|companies|investors|callers|calls)|keep calling|you people|"
                r"everybody (calls|is calling)", r"three of you|other callers|other companies"),
     "wronghouse": (r"wrong (house|person|number|address)|not in foreclosure|no foreclosure|we'?re not behind", r"wrong house"),
     "postponed": (r"postpon|reset|always gets|pushed back|resched|got cancel|got moved", r"postpone"),
-    "bankruptcy": (r"bankrupt|chapter (7|13|seven|thirteen)", r"bankrupt"),
+    "bankruptcy": (r"bankrupt|chapter (7|13|seven|thirteen)|bancarrota|quiebra|cap[ií]tulo (7|13|siete|trece)", r"bankrupt"),
     "giveup": (r"too late|nothing (anybody|you|anyone) can|just take it|i'?m done|don'?t care|let it go|letting it go|walk away|"
                r"give up|giving up|relive|whole life", r"too late|take it|letting it go|whole life|i'?m done|giving up"),
     "notselling": (r"not selling|won'?t sell|never sell|staying no matter|not going anywhere", r"not selling|staying no matter"),
@@ -968,12 +969,15 @@ def fact_check(line, days=None, lane="", eq="", convo=""):
 
 
 _CLOSE_RX = re.compile(r"(later today|first thing tomorrow|what time (tomorrow |today )?works?( best)?|"
-                       r"time (are you|you'?re) available|works best for you)", re.I)
+                       r"time (are you|you'?re) available|works best for you|"
+                       r"hoy m[aá]s tarde|ma[nñ]ana a primera hora|a qu[eé] hora (hoy |ma[nñ]ana )?le queda)", re.I)
 _YES_RX = re.compile(r"\b(yes|yeah|yep|sure|okay|ok|fine|alright|sounds good|that works|tomorrow|today|tonight|"
-                     r"morning|afternoon|evening|o'?clock|\d{1,2}\s*(am|pm))\b", re.I)
+                     r"morning|afternoon|evening|o'?clock|\d{1,2}\s*(am|pm)|"
+                     r"s[ií]|claro|est[aá] bien|vale|de acuerdo|ma[nñ]ana|hoy|esta noche|por la (tarde|noche)|"
+                     r"a las? (\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce))\b", re.I)
 
 
-def close_cap(line, asked, convo):
+def close_cap(line, asked, convo, lang=""):
     """The 11-20 call: the card ended in the same would-later-today-or-tomorrow close TEN times in six
     minutes, and the man said "I would like to hang up" in the middle of them. Two asks is the number:
     after the close has been offered twice with no yes and no time from them, it is RETIRED for the
@@ -990,8 +994,13 @@ def close_cap(line, asked, convo):
         return line                                     # they finally gave a yes or a time: close away
     kept = [t for t in re.split(r"(?<=[.?!])\s+", line.strip()) if t and not _CLOSE_RX.search(t)]
     out = " ".join(kept).strip()
-    return out or ("I'll leave you alone. Save my number, and the day the plan slips even one day, "
-                   "that's the day you call me. Fair enough?")
+    if out:
+        return out
+    if str(lang or "").lower().startswith("es"):
+        return ("Lo dejo tranquilo. Guarde mi número, y el día que el plan se atrase aunque sea un día, "
+                "ese día me llama. ¿Le parece justo?")
+    return ("I'll leave you alone. Save my number, and the day the plan slips even one day, "
+            "that's the day you call me. Fair enough?")
 
 
 def one_question(line):
@@ -1076,7 +1085,9 @@ _AI_STOP = re.compile(r"stop calling|quit calling|do ?n[o'\u2019]?t (ever )?call
                       r"off (your|the|that) list|do not contact|no me llame|no llame|quiteme de", re.I)
 _AI_FOLD = re.compile(r"leave you be|let you go|leave it there|leave you alone|take you off|off (the|my|our) list|"
                       r"take care(?! of)|good ?bye|have a (good|great|nice)|won[\u2019']?t (call|bother)|"
-                      r"not (going to|gonna) (call|bother)|i[\u2019']?ll let you", re.I)
+                      r"not (going to|gonna) (call|bother)|i[\u2019']?ll let you|"
+                      r"lo dejo tranquil|la dejo tranquil|que le vaya bien|adi[oó]s|cu[ií]dese|"
+                      r"no (lo|la|le) vuelvo a (llamar|molestar)", re.I)
 
 
 _AI_NOTINT = re.compile(r"not (even |really |that |at all )*interested|no interest in|no me interesa|no estoy interesad", re.I)
@@ -1379,7 +1390,8 @@ AI_PAY_ANSWER = (
 # that leans on them is asked again; twice, nothing is shown.
 _AI_WEAK = re.compile(r"worst case|you hang up|lost nothing|lose nothing|no pressure|not (going to|gonna) push|not picking on|"
                       r"not (going to|gonna) argue|talking too much|stop talking|saying a lot|throwing too much|"
-                      r"shortest call", re.I)
+                      r"shortest call|peor de los casos|no pierde nada|sin presi[oó]n|me cuelga|"
+                      r"no (lo|la|le) voy a (presionar|insistir)", re.I)
 # The two callers talking to each other about the script, picked up by the one microphone.
 _AI_META = re.compile(r"too many (fucking |damn )?words|what would you have said|what (does|did) (it|that) say|see what (it|that) says|"
                       r"it keeps changing|line for line|words that are not|the (script|coach|computer)\b|"
@@ -1743,7 +1755,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         res["line"] = one_question(res["line"])
     # THE CLOSE IS ASKED TWICE, THEN RETIRED (11-20). Code, not prompt: the model kept appending it.
     if res and res.get("line"):
-        _capped = close_cap(res["line"], asked, [r for r in rows if not r.startswith("CALLER")])
+        _capped = close_cap(res["line"], asked, [r for r in rows if not r.startswith("CALLER")], lang)
         if _capped != res["line"]:
             res["line"] = _capped
             st["closecap"] = 1
