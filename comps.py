@@ -209,7 +209,7 @@ def _subjects(folios):
                 jv = int(round(float(jv))) if jv not in (None, '') else 0
             except (TypeError, ValueError):
                 jv = 0
-            out[pid] = {'sqft': a.get('TOT_LVG_AR') or 0,
+            out[pid] = {'pid': pid, 'sqft': a.get('TOT_LVG_AR') or 0,
                         'yr': a.get('ACT_YR_BLT') or 0,
                         'jv': jv,
                         'c': (g.get('x'), g.get('y')) if g.get('x') else None}
@@ -241,6 +241,131 @@ def _comps(co_no, c, sqft, dist):
     return out
 
 
+# ---- COUNTY SALES LAYERS (2026-11-29) ------------------------------------------------------------
+# The statewide cadastral layer stopped answering ANY spatial or unindexed query: a radius query fails
+# "24204: SRID is not valid" in every spatial reference (its native 102967/6439 included) and a plain
+# ZIP / township filter times out server-side (~56s). Only PARCEL_ID lookups still work. Broward and
+# Palm Beach comps therefore returned 0 for every lead from 09-29 to 11-29 while the step spent ~18
+# minutes a night on 400s. Sales now come from each county's own server (radius queries answer in ~1s);
+# living area and land use still come from the statewide roll by PARCEL_ID (indexed, works).
+#   Broward: BCPA_EXTERNAL MapServer layers 17/18/19 = 2026/2025/2024 sales, qualified flag SALE_VER='Q'
+#   Palm Beach: PBC PARCEL_INFO layer 4 (PRICE is a string there, so it is filtered here, not server-side)
+BCPA_MS = 'https://gisweb-adapters.bcpa.net/arcgis/rest/services/BCPA_EXTERNAL_JAN26/MapServer'
+BCPA_SALES = (17, 18, 19)
+PBC_LAYER = 'https://gis.pbcgov.org/arcgis/rest/services/Parcels/PARCEL_INFO/MapServer/4'
+_PT = {}
+_ROLL = {}          # PARCEL_ID -> statewide roll attributes (None = not on the roll), per run
+
+
+def _money(v):
+    d = re.sub(r'[^0-9.]', '', str(v or ''))
+    try:
+        return int(float(d)) if d else 0
+    except ValueError:
+        return 0
+
+
+def _county_point(co_no, pid):
+    """Centroid of the subject parcel in the COUNTY layer's own spatial reference."""
+    k = (co_no, pid)
+    if k in _PT:
+        return _PT[k]
+    if co_no == COUNTY_NO['BROWARD']:
+        url, where = BCPA_MS + '/16/query', "FOLIO='%s'" % pid
+    else:
+        url, where = PBC_LAYER + '/query', "PARID='%s'" % pid
+    j = _q({'where': where, 'outFields': 'OBJECTID', 'returnGeometry': 'true'}, url=url)
+    pt = None
+    for f in j.get('features', []):
+        c = _centroid(f.get('geometry') or {})
+        if c:
+            pt = {'x': c[0], 'y': c[1], 'spatialReference': j.get('spatialReference')}
+            break
+    _PT[k] = pt
+    return pt
+
+
+def _county_sales(co_no, pid, dist, lonlat=None):
+    """-> [(parcel_id, price, sale_ms)] sold since 2024 within `dist` statute miles of the subject.
+
+    A condo UNIT has no polygon of its own in the county parcel layer (the building does), so when the
+    county point is missing the statewide centroid's lon/lat is the radius centre - the county
+    servers project WGS84 input themselves."""
+    pt = _county_point(co_no, pid)
+    if not pt and lonlat and lonlat[0] is not None:
+        pt = {'x': lonlat[0], 'y': lonlat[1], 'spatialReference': {'wkid': 4326}}
+    if not pt:
+        return []
+    geo = {'geometry': json.dumps(pt), 'geometryType': 'esriGeometryPoint', 'distance': dist,
+           'units': 'esriSRUnit_StatuteMile', 'spatialRel': 'esriSpatialRelIntersects',
+           'returnGeometry': 'false'}
+    out = []
+    if co_no == COUNTY_NO['BROWARD']:
+        for lyr in BCPA_SALES:
+            j = _q(dict(geo, where='1=1', outFields='*'), url='%s/%d/query' % (BCPA_MS, lyr))
+            for f in j.get('features', []):
+                a = {k.rsplit('.', 1)[-1]: v for k, v in (f.get('attributes') or {}).items()}
+                if str(a.get('SALE_VER') or '').upper() != 'Q':
+                    continue                           # unqualified = non-arm's-length
+                out.append((str(a.get('FOLIO_NUMBER') or a.get('FOLIO') or ''), _money(a.get('SALE_AMOUNT')),
+                            int(a.get('SALE_DATE') or 0)))
+    else:
+        j = _q(dict(geo, where="SALE_DATE > DATE '2024-01-01'", outFields='PARID,PRICE,SALE_DATE'),
+               url=PBC_LAYER + '/query')
+        for f in j.get('features', []):
+            a = f.get('attributes') or {}
+            out.append((str(a.get('PARID') or ''), _money(a.get('PRICE')), int(a.get('SALE_DATE') or 0)))
+    return out
+
+
+def _comps_county(co_no, sub, dist, max_pool=120):
+    """Same output shape as the old statewide _comps(): [{addr, price, yr, sqft, psf}], newest first."""
+    me = str(sub.get('pid') or '')
+    best = {}
+    for pid, price, ms in _county_sales(co_no, me, dist, sub.get('c')):
+        if not pid or pid == me or price <= 50000:
+            continue
+        if pid not in best or ms > best[pid][1]:
+            best[pid] = (price, ms)
+    pool = sorted(best.items(), key=lambda kv: -kv[1][1])[:max_pool]
+    sqft = sub.get('sqft') or 0
+    lo, hi = (sqft * 0.55, sqft * 1.45) if sqft else (0, 10 ** 9)
+    res_uc = set(re.findall(r"'(\d+)'", RES_UC))
+    out = []
+    need = [p for p, _ in pool if p not in _ROLL]
+    for i in range(0, len(need), 40):          # neighbours overlap between leads: each parcel is read once a run
+        chunk = need[i:i + 40]
+        j = _q({'where': 'PARCEL_ID IN (' + ','.join("'%s'" % p for p in chunk) + ')',
+                'outFields': 'PARCEL_ID,CO_NO,PHY_ADDR1,TOT_LVG_AR,DOR_UC', 'returnGeometry': 'false',
+                'resultRecordCount': 40})
+        for p in chunk:
+            _ROLL[p] = None
+        for f in j.get('features', []):
+            _ROLL[str(f['attributes'].get('PARCEL_ID') or '')] = f['attributes']
+        time.sleep(0.2)
+    for i in range(0, len(pool), 40):
+        chunk = pool[i:i + 40]
+        for p, (price, ms) in chunk:
+            a = _ROLL.get(p)
+            if not a or int(a.get('CO_NO') or 0) != int(co_no):
+                continue
+            if str(a.get('DOR_UC') or '') not in res_uc:
+                continue
+            lv = a.get('TOT_LVG_AR') or 0
+            if not lv or not (lo <= lv <= hi):
+                continue
+            psf = price / lv
+            if not (PSF_FLOOR <= psf <= PSF_CAP):
+                continue                               # distressed / non-arm's-length / noise
+            yr = time.gmtime(ms / 1000).tm_year if ms else None
+            out.append({'addr': (a.get('PHY_ADDR1') or '').strip(), 'price': price, 'yr': yr,
+                        'sqft': lv, 'psf': round(psf), '_ms': ms})
+    out.sort(key=lambda c: -c['_ms'])
+    for c in out:
+        c.pop('_ms', None)
+    return out[:14]
+
+
 def _subject_for(subs, forms):
     """The first candidate id the centroid actually returned, with a point and sqft."""
     for f in forms or []:
@@ -264,7 +389,7 @@ def compute(sub, co_no, _fetch=None):
     elif co_no == 'MD':
         fetch = lambda dist: _comps_md(sub['c'], sub['sqft'], sub.get('dor2', '01'), dist)
     else:
-        fetch = lambda dist: _comps(co_no, sub['c'], sub['sqft'], dist)
+        fetch = lambda dist: _comps_county(co_no, sub, dist)      # statewide radius query is dead (see COUNTY SALES LAYERS)
     comps = fetch(0.75)
     dist_used = 0.75
     if len(comps) < 3:
@@ -363,7 +488,10 @@ def main():
     print(f'subjects enriched: {len(subs)}/{len(todo)}')
 
     ok = fail = 0
+    errs = {}              # consecutive layer errors per county: 6 in a row = that source is down tonight
     for case, forms, co_no in todo:
+        if errs.get(co_no, 0) >= 6:
+            continue
         err = False
         try:
             sub = _subject_for(subs, forms)
@@ -372,6 +500,11 @@ def main():
             print(f'  {case}: error {str(e)[:70]}')
             res = None
             err = True          # transport / layer error — retry next run, do not remember
+            errs[co_no] = errs.get(co_no, 0) + 1
+            if errs[co_no] == 6:
+                print(f'  !! {co_no}: 6 layer errors in a row - skipping the rest of this county tonight (retried next run).')
+        if not err:
+            errs[co_no] = 0
         if res:
             cache[case] = res
             misses.pop(case, None)
