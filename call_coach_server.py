@@ -293,13 +293,13 @@ AI_SIT_REFRAMES = (
     "      A lawyer: 'What you're dealing with is a money problem, not a legal problem. Nobody's accusing you "
     "of a crime. Your lawyer can push the date, but every day it gets pushed, interest and fees get added, "
     "and that comes out of whatever you've got in the place.'\n"
-    "      It's under control / handled: 'A week out, under control means it's in writing. Is it in writing?'\n"
+    "      It's under control / handled: 'With the sale coming, under control means it's in writing. Is it in writing?'\n"
     "      The bank is helping: 'The bank looking at it and the court selling it are two different offices, "
     "and they don't talk to each other. The sale doesn't wait for the bank.'\n"
     "      Money is coming: 'The court doesn't wait for a check. If it's a day late, the house is already "
     "sold.'\n"
     "      Busy: 'This takes five minutes. The sale takes the house. Which one do you have time for?'\n"
-    "      Call me another day: 'Another day could be after the sale. It's in about a week.'\n"
+    "      Call me another day: 'Another day could be after the sale.'\n"
     "      Other companies keep calling: 'They're calling to buy your house cheap. I'm the one call that isn't "
     "trying to take it.'\n"
     "      How do I know you're legit: 'You should check. Our senior advisor has done this over thirty years. "
@@ -341,8 +341,8 @@ AI_SIT_SHAPE = (
     ""
     "The call by section, in this voice (the shape, not lines to repeat):\n"
     "  Opener: Hey, it's Alejandro with Biscayne Solutions Group. Before you ask, no, I don't want your house, "
-    "and no, I'm not collecting for the bank. I'm calling because there's a sale date set on your place in "
-    "about a week. Did you know about that?\n"
+    "and no, I'm not collecting for the bank. I'm calling because there's a sale date set on your place. "
+    "Did you know about that?\n"
     "  What they want: Okay, so with that date coming up, what is it you actually want to happen with the "
     "house?\n"
     "  The hole in the plan: Okay, so the bank's looking at it. And by the way, has anybody at the bank told "
@@ -350,7 +350,7 @@ AI_SIT_SHAPE = (
     "are you going to do if that date gets here first?\n"
     "  A lawyer: Okay, so your lawyer's handling the court part, and that's good, you should keep him. But "
     "who is actually talking to the association about what you owe, so the sale doesn't happen? Because if "
-    "nobody is, what happens next week?\n"
+    "nobody is, what happens when that date gets here?\n"
     "  The offer: So here's what I'd want for you. Five minutes with our senior advisor, and he lays out "
     "every step you could take with your place. It's free and there's nothing to lose. How does that "
     "sound?\n"
@@ -359,8 +359,8 @@ AI_SIT_SHAPE = (
 AI_SIT_PLANHOLE = (
     "HOW ALEJANDRO SAYS IT, on a plan with a hole in it:\n"
     "On a plan with a hole in it (they said a buyer was coming): 'Okay, so by the way, somebody has to be under "
-    "contract and the deal has to be closed before that date. And if the sale is in about a week, what happens "
-    "that same morning if it's not closed and they decide to back out of the deal? What are you going to do?'\n")
+    "contract and the deal has to be closed before that date. And what happens the morning of the "
+    "sale if it's not closed and they decide to back out of the deal? What are you going to do?'\n")
 AI_SIT_BUSYVOICE = (
     "HOW ALEJANDRO SAYS IT, on a brush-off (ONE moment per call, when they are close and wavering):\n"
     "On 'I'm busy' or any brush-off: 'So why wouldn't five minutes of your time be worth it, to see what "
@@ -905,6 +905,15 @@ FACT_RULES = (
 )
 
 
+_TIMING_N = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "a few": 3, "a couple": 2,
+             "a couple of": 2}
+# 'in about a week', 'a week out', 'two months away', 'next week'. Not 'lose a month' or 'this week'.
+_TIMING_RX = re.compile(r"\b(?:next (?:week|month)"
+                        r"|in (?:about |around |roughly |like |just |only )?(?P<n>a couple(?: of)?|a few|a|one|two|three|four|five|six)"
+                        r" (?P<u>day|week|month)s?\b"
+                        r"|(?P<n2>a couple(?: of)?|a few|a|one|two|three|four|five|six) (?P<u2>day|week|month)s? (?:out|away|from now))\b", re.I)
+
+
 def fact_check(line, days=None, lane="", eq="", convo=""):
     """('rule', 'reason') when `line` states a fact this call never gave the coach, else ('', '')."""
     s = str(line or "")
@@ -935,6 +944,19 @@ def fact_check(line, days=None, lane="", eq="", convo=""):
             and not re.search(r"\b(?:sale|auction|date)\b", said):
         return "sale_date", ("it mentions a sale date or an auction, but no sale date is known for this call and the "
                              "homeowner has not mentioned one. Talk about the filing and the options instead.")
+    # The examples used to say 'about a week' whatever the date was. A sale timing that is off by 2x or more from
+    # the real one (and the homeowner did not say it) is wrong, e.g. 'in about a week' on a sale 45 days out.
+    if known and str(lane or "").lower() != "filing":
+        for m in _TIMING_RX.finditer(_stmt):
+            n, unit = m.group("n") or m.group("n2"), m.group("u") or m.group("u2")
+            if unit is None:
+                claim = 30 if "month" in m.group(0).lower() else 7
+            else:
+                claim = _TIMING_N.get((n or "a").lower(), 1) * {"day": 1, "week": 7, "month": 30}[unit.lower()]
+            lo, hi = sorted((max(claim, 1), max(int(days), 1)))
+            if hi >= 2 * lo and hi - lo >= 5 and not re.search(r"\b(?:" + (unit or "week|month").lower() + ")", said):
+                return "sale_timing", ("it says the sale is %s off, but it is set %s. Use those words or leave "
+                                       "the timing out." % (m.group(0), sale_in_words(days)))
     if str(eq or "").lower() != "verified" and re.search(
             r"\b(?:your|the|that|all that|plenty of|lot of|some) equity\b|\bmoney (?:in|left in) (?:it|the house|the place|your house)\b"
             r"|\bmoney in your pocket\b|\b(?:money|cash) out of (?:it|the house|the place|your house)\b"

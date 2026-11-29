@@ -60,6 +60,17 @@ CASES = [
     ("She'll get an offer from the bank, you said?", 12, "fc", "", "", ""),
     ("Whether a buyer makes sense is exactly what he lays out.", 12, "fc", "", "", ""),
     ("That is exactly what he looks at.", 12, "fc", "", "", ""),
+    # sale timing must agree with the real date (audit r1 hardcoded-about-a-week)
+    ("Another day could be after the sale. It's in about a week.", 45, "fc", "", "", "sale_timing"),
+    ("A week out, under control means it's in writing. Is it in writing?", 45, "fc", "", "", "sale_timing"),
+    ("The sale is set for next week, so let's get you five minutes.", 60, "fc", "", "", "sale_timing"),
+    ("The sale is in about two months, plenty of time to look at it.", 4, "fc", "", "", "sale_timing"),
+    ("Another day could be after the sale. It's in about a week.", 8, "fc", "", "", ""),
+    ("The sale is in about two months, so five minutes now.", 45, "fc", "", "", ""),
+    ("The sale is in about a month, so five minutes now.", 45, "fc", "", "", ""),
+    ("It's in about a week, you said, so five minutes now.", 45, "fc", "", "they told me about a week", ""),
+    ("He can tell you before you lose a month finding out.", 5, "fc", "", "", ""),
+    ("I'm probably the only call you get this week that isn't buying.", 45, "fc", "", "", ""),
 ]
 for line, d, lane, eq, conv, want in CASES:
     got = S.fact_check(line, d, lane, eq, conv)[0]
