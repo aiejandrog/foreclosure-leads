@@ -1449,7 +1449,7 @@ _OPT_END = 'function _dneg(iso)'
 # ═══════════════ THE BOARD'S OWN FUNNEL CLASSIFIER (2026-09-17) ═══════════════
 # Alejandro reads nine lane counts off the board — WARM / URGENT / CALL / WRITE / LETTER / DOOR /
 # TRACE / WAITING / OUT — and could not find those lanes on the phone at all. Call Mode had nine
-# lanes of its own (3-DAY, Emailed, Worker, Urgent 0-7, Sale soon, 46+ days, Fresh filings, Balloon,
+# lanes of its own (3-DAY, Emailed, Worker, Urgent 0-7, Sale soon, 46+ days, Lis pendens, Balloon,
 # Buy-box) over a DIFFERENT, much smaller population, so no lead could be followed from one surface
 # to the other and no two numbers agreed.
 #
@@ -5902,7 +5902,7 @@ var LANES = [
   {k:'urgent', lbl:'Urgent 0-7',        pred:function(r){ return _dayLane(r,0,7); },   hide0:true},
   {k:'soon',   lbl:'Sale soon 8-45',    pred:function(r){ return _dayLane(r,8,45); },  hide0:false},
   {k:'late',   lbl:'46+ days',          pred:function(r){ return _dayLane(r,46,9998); }, hide0:true},
-  {k:'lp',     lbl:'Fresh filings',     pred:function(r){ return !!r.lp && !isBalloon(r); }, hide0:false},
+  {k:'lp',     lbl:'Lis pendens',       pred:function(r){ return !!r.lp && !isBalloon(r); }, hide0:false},
   {k:'bal',    lbl:'Balloon',           pred:isBalloon,  hide0:true},
   {k:'bb',     lbl:'Buy-box',           pred:isBuyBox,   hide0:true},
   /* Before 'all' and after the date lanes on purpose: _openCase() takes the FIRST lane holding a
@@ -6359,7 +6359,7 @@ function pool(){
    the genuinely untouched ones. Alejandro, 09-30: "every lead i see there ive contacted already".
    Three groups now: 0 = no outreach on any channel we can see (notes touches plus the baked server
    ledgers r.le / r.lt), 1 = reached another way but never called, 2 = called. Each group keeps its
-   rank order; on Fresh filings group 0 is newest filing first, because the first call on a new
+   rank order; on Lis pendens group 0 is newest filing first, because the first call on a new
    filing is the edge. */
 function _filedMs(r){
   var m = String(r.x||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -7120,7 +7120,7 @@ function render(){
    there is no board beside it, so the link is omitted rather than pointed at a 404. */
 function head(){
   /* Every button counts with the SAME predicate pool() filters with — a count derived a second way
-     is a count that drifts. Zero-count lanes are hidden (except Sale soon / Fresh filings, which
+     is a count that drifts. Zero-count lanes are hidden (except Sale soon / Lis pendens, which
      always show so an empty build never reads as a broken build). */
   /* Read pool()'s per-lane pass rather than re-deriving. The old line here was
      `ROWS.filter(L.pred).length` — the same predicate but a DIFFERENT pipeline, with no
@@ -12710,7 +12710,7 @@ function _flWhen(r){
     if(bv.days != null && bv.days < NO_SALE) t += bv.days < 0 ? ' (date passed)' : bv.days === 0 ? ' (today)' : ' (in ' + bv.days + 'd)';
     return t;
   }
-  if(r.lp || r.xf || r.st === 'LP') return 'New filing' + (r.x ? ' &middot; filed ' + esc(r.x) : '');
+  if(r.lp || r.xf || r.st === 'LP') return 'No sale date' + (r.x ? ' &middot; filed ' + esc(r.x) : '');
   return 'No sale date on file';
 }
 /* WHERE THIS LEAD IS, worked out now from the same gates the lists use (never cached: a teammate's
