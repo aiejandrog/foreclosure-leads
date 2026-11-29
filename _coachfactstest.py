@@ -51,6 +51,15 @@ CASES = [
     ("He's got more than thirty years doing this, and he's free of charge.", 12, "fc", "", "", ""),
     ("He calls you ten tomorrow.", 12, "fc", "", "", "time"),
     ("There's a way out with money in your pocket.", 12, "fc", "", "", "equity"),
+    # Audit 2026-11-29: the CHECKMATE example promised an offer and no gate caught it.
+    ("An offer is exactly what he brings. How does ten tomorrow morning sound?", 12, "fc", "", "ten tomorrow", "promise"),
+    ("He brings the offer. How does ten sound?", 12, "fc", "", "ten", "promise"),
+    ("He will bring you an offer.", 12, "fc", "", "", "promise"),
+    ("He’ll bring you a cash offer.", 12, "fc", "", "", "promise"),
+    ("We'll get you an offer this week.", 12, "fc", "", "", "promise"),
+    ("She'll get an offer from the bank, you said?", 12, "fc", "", "", ""),
+    ("Whether a buyer makes sense is exactly what he lays out.", 12, "fc", "", "", ""),
+    ("That is exactly what he looks at.", 12, "fc", "", "", ""),
 ]
 for line, d, lane, eq, conv, want in CASES:
     got = S.fact_check(line, d, lane, eq, conv)[0]

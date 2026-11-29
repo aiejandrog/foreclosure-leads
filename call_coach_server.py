@@ -197,8 +197,8 @@ AI_SYSTEM = (
     "they push back on the hour, name one other hour.\n"
     "- THE MOMENT THEY SAY WHAT THEY WANT AND IT IS SOMETHING THE ADVISOR HANDLES (an offer or a buyer, more time, a "
     "loan, a way to keep it, a way out with money), that is the close. No more questions about their "
-    "situation, no explaining. One short sentence that it is exactly what he does, then your hour: 'An offer "
-    "is exactly what he brings. How does ten tomorrow morning sound?'\n"
+    "situation, no explaining. One short sentence that it is exactly what he does, then your hour: 'That "
+    "is exactly what he looks at. How does ten tomorrow morning sound?'\n"
     "- A yes, an okay, a 'fine', a 'sure', a 'call me tomorrow' is a YES. Never answer a yes with a reason "
     "or an objection answer. Book it: the hour, then 'save my number and read it back to me'.\n"
     "- A closing line is twenty-five words or fewer.\n"
@@ -898,7 +898,9 @@ FACT_RULES = (
                            r"|\b(?:he|we)(?:['’]ll| will) (?:get|make) (?:it|this|everything) (?:handled|taken care of|go away|right)"
                            r"|\b(?:has|have|there['’]?s) a fix\b|\bstop (?:that|the) bleeding\b"
                            r"|\b(?:he|we|the advisor)(?:['’]ll| will| can)? (?:get|have) (?:the|that|your) (?:date|sale) (?:pushed|moved|postponed)"
-                           r"|\b(?:he|we|the advisor)(?:['’]ll| will| can)? line up (?:a|the) (?:cash )?buyer", re.I),
+                           r"|\b(?:he|we|the advisor)(?:['’]ll| will| can)? line up (?:a|the) (?:cash )?buyer"
+                           r"|\b(?:he|we|the advisor)(?:['’]ll| will| can)? (?:brings?|gets?|has|have) (?:you )?(?:an?|the|that) (?:cash )?offer\b"
+                           r"|\ban offer is (?:exactly )?what he brings", re.I),
      "it promises an outcome. Offer options, never an outcome."),
 )
 
@@ -1159,7 +1161,7 @@ def mate_hint(last_said, given):
     if _AI_WANT.search(last_said) and "exactly what he" not in used.lower() and not (_AI_LOANQ.search(last_said) and "?" in last_said):
         return ("\n\nCHECKMATE. They just told you what they want, and it is what the senior advisor does. Do not ask "
                 "another question about their situation and do not explain. Your SAY, thirty words or fewer: pick up "
-                "their want in their words, one flat sentence that it is exactly what he does (he brings the offer, "
+                "their want in their words, one flat sentence that it is exactly what he does (he lays out whether a buyer makes sense, "
                 "he asks the court for more time, he works with the lenders), then name the hour: 'How does "
                 + hour + " sound?' STEP: close.")
     return ""
