@@ -364,3 +364,48 @@ def _main(a):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
+
+# ---- HASHED OPT-OUT KEYS (2026-11-29 audit) -------------------------------------------------------
+# optouts.json / worker_notes.json key a stop by '@'+FNV(email) or '#'+FNV(digits) (the board and Call
+# Mode hash; 440 of 452 rep-logged do-not-contact notes are stored ONLY that way). Every server-side
+# gate compared the RAW address / digits, so none of them could ever match those keys. OptSet makes a
+# set answer `raw in s` for the hashed form too, so a gate that already does `x in set` is fixed
+# without touching its call site. FNV below must stay byte-identical to foreclosure_leads._addr_key
+# and _addrKey() in tracker_template.html.
+
+def fnv_b36(v):
+    h = 0x811c9dc5
+    for ch in str(v or '').lower().strip():
+        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
+    if not h:
+        return '0'
+    digs, out = '0123456789abcdefghijklmnopqrstuvwxyz', ''
+    while h:
+        out = digs[h % 36] + out
+        h //= 36
+    return out
+
+
+class OptSet(set):
+    """A set of opt-out keys that also recognises a raw email / phone by its hashed key."""
+
+    def __contains__(self, x):
+        if set.__contains__(self, x):
+            return True
+        s = str(x or '').strip().lower()
+        if not s:
+            return False
+        if s.startswith('#'):
+            d = re.sub(r'\D', '', s)
+            if not d:
+                return False
+            vs = {d}
+            if len(d) >= 10:
+                vs.add(d[-10:])
+                vs.add('1' + d[-10:])
+            return any(set.__contains__(self, '#' + fnv_b36(v)) for v in vs)
+        if '@' in s:
+            h = fnv_b36(s.lstrip('@'))
+            return set.__contains__(self, h) or set.__contains__(self, '@' + h)
+        return False

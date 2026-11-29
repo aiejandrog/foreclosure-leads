@@ -422,6 +422,10 @@ def _stamp_federal_holds(leads):
 
 
 def _load_optouts():
+    try:
+        from optout_sync import OptSet as _OptSet
+    except Exception:
+        _OptSet = set
     """DO-NOT-CONTACT ledger, correctly UNWRAPPED. 2026-08-19 stress test CONFIRMED this was DEAD
     CODE: optouts.json is the envelope {_dealflow_notes, exported, device, notes:{...}} and this
     returned its TOP-LEVEL keys ({_dealflow_notes, exported, device, notes}) — never a case or an
@@ -429,17 +433,17 @@ def _load_optouts():
     followed by a fresh cold email. Every other consumer (foreclosure_leads.py:~2304) unwraps the
     envelope; this one did not. The `notes` dict is keyed by EITHER a case number OR '@'+email."""
     if not os.path.exists(OPTOUT_FILE):
-        return set()
+        return _OptSet()
     try:
         data = json.load(open(OPTOUT_FILE, encoding='utf-8'))
     except Exception:
-        return set()
+        return _OptSet()
     if isinstance(data, list):
-        return {str(x).strip().lower().lstrip('@') for x in data}
+        return _OptSet(str(x).strip().lower().lstrip('@') for x in data)
     notes = data.get('notes') if isinstance(data, dict) else None
-    out = set()
+    out = _OptSet()
     if isinstance(notes, dict):
-        out = {str(k).strip().lower().lstrip('@') for k, v in notes.items() if v}
+        out = _OptSet(str(k).strip().lower().lstrip('@') for k, v in notes.items() if v)
     # Rep-logged DNC from the board/phone notes (worker_notes.json) gates here too -- a hard no
     # tapped in Call Mode must stop the CLI even if the ledger sync has not run yet (2026-09-25).
     try:

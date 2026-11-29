@@ -560,7 +560,11 @@ def _optout_set():
     bridge /send — the live auto-email chokepoint — consulted this ledger NOWHERE, so a server-side
     or second-entry send to an owner who filed a written STOP had no backstop at all. The client
     worker gates are the primary defense; this is the one that cannot be bypassed."""
-    cases, emails = set(), set()
+    try:
+        from optout_sync import OptSet
+    except Exception:
+        OptSet = set        # no hashing helper next to the bridge: raw keys still match
+    cases, emails = OptSet(), OptSet()
     try:
         d = json.load(open(OPTOUT_FILE, encoding='utf-8'))
     except Exception:
@@ -2432,7 +2436,11 @@ class Handler(BaseHTTPRequestHandler):
             # _optout_set() leaves '#digits' out (the email path has no use for them), so read them here.
             try:
                 from optout_sync import notes_dnc_keys
-                _nk = set(notes_dnc_keys())
+                try:
+                    from optout_sync import OptSet as _OS
+                except Exception:
+                    _OS = set
+                _nk = _OS(notes_dnc_keys())
                 _hit = next((k for k in _keys if k in _nk), None)
                 if not _hit:
                     _t10 = _td[-10:]
