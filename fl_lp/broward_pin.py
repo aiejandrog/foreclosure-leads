@@ -89,14 +89,14 @@ def _key(s):
 
 def eligible(row):
     """Only the rows this step exists for: an ambiguous BROWARD row with 2+ candidate parcels whose rung is
-    `pass2-revoked` (lp_resolve2) or the broward_resolve name ladder's own `low`. Everything else — a human's
+    `pass2-revoked` (lp_resolve2), `br-roll` (palmbeach_resolve --county broward) or the broward_resolve name ladder's own `low`. Everything else — a human's
     records-verified row, any high/medium row, any other rung — is never touched."""
     if not isinstance(row, dict) or str(row.get('county') or '').upper() != 'BROWARD':
         return False
     if row.get('confidence') != 'low' or len(row.get('candidates') or []) < 2:
         return False
     rung = row.get('rung') or ''
-    return rung == 'pass2-revoked' or (not rung and str(row.get('evidence') or '').startswith('BCPA:'))
+    return rung in ('pass2-revoked', 'br-roll') or (not rung and str(row.get('evidence') or '').startswith('BCPA:'))
 
 
 _LABEL_RE = re.compile(

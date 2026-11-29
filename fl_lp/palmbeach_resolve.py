@@ -53,8 +53,12 @@ OUT = os.path.join(REPO, 'lp_addresses.json')
 CO_NO = 60                # Palm Beach; the default for every function below
 # County numbers on the FL DOR roll. Miami-Dade was added 2026-11-16 for the case-walk rows (md_case_walk.py),
 # which carry a defendant name and no legal description, exactly like Palm Beach court filings.
-COUNTIES = {'PALM BEACH': (60, 'pb-name'), 'MIAMI-DADE': (23, 'md-name')}   # FDOR: Dade=23 (53 is Martin)
-RUNGS = ('pb-name', 'md-name', 'md-pagis', 'pb-pcn', 'pb-legal')
+# Broward (2026-11-29): the BCPA ladder (broward_resolve.py) is the first try; this asks the roll only for the
+# cases BCPA left at 'none'. Broward's roll writes people as 'LAST,FIRST' (comma, no space), so queries() keeps it.
+COUNTIES = {'PALM BEACH': (60, 'pb-name'), 'MIAMI-DADE': (23, 'md-name'),   # FDOR: Dade=23 (53 is Martin)
+            'BROWARD': (16, 'br-roll')}
+RUNGS = ('pb-name', 'md-name', 'md-pagis', 'pb-pcn', 'pb-legal', 'br-roll')
+BROWARD_CO = 16
 # v2 (2026-11-18): the parcel number printed in a recorded lis pendens, non-owner parties skipped, and
 # both name orders tried. A 'none' written by v1 is asked again at once instead of after RETRY_NONE_DAYS.
 RESOLVER_V = 4            # v3 (2026-11-26): Miami-Dade also asks the county parcel layer by full name
@@ -107,33 +111,38 @@ def _sql(s):
     return re.sub(r'[^A-Z0-9 &\-]', ' ', str(s or '').upper()).strip().replace("'", "''")
 
 
-def queries(owner):
+def queries(owner, co_no=CO_NO):
     """Roll-shaped LIKE prefixes, widest recall first-name-first. The DOR roll writes people as
-    'LAST FIRST M' with no comma.
+    'LAST FIRST M' with no comma, except Broward (co_no 16), which writes 'LAST,FIRST M': there a
+    person's prefixes keep the comma ('MARTIN,SHAWN', 'MARTIN,'), entities are unchanged.
       'MARTIN, SHAWN E'    -> ['MARTIN SHAWN', 'MARTIN']
       'PAULA ANNE DRALUCK' -> ['DRALUCK PAULA', 'DRALUCK']
       'K HOLDING LLC'      -> ['K HOLDING LLC', 'K HOLDING']"""
     o = ' '.join(str(owner or '').upper().split())
     if not o:
         return []
+    comma = co_no == BROWARD_CO and not ENTITY_RE.search(o)
     if ENTITY_RE.search(o):
         base = re.sub(r'\b(LLC|INC|CORP|LTD|PLLC)\.?\s*$', '', o).strip(' ,')
         qs = [o.replace(',', ' '), base.replace(',', ' ')]
     elif ',' in o:
         last, given = o.split(',', 1)
-        first = (given.split() or [''])[0]
-        qs = [('%s %s' % (last.strip(), first)).strip(), last.strip()]
+        first = (given.replace(',', ' ').split() or [''])[0]
+        qs = ([('%s,%s' % (last.strip(), first)), last.strip() + ','] if comma else
+              [('%s %s' % (last.strip(), first)).strip(), last.strip()])
     else:
         parts = o.split()
         while len(parts) > 2 and parts[-1].strip('.') in SUFFIX:
             parts = parts[:-1]                         # 'JOHN SMITH JR': the surname is SMITH, not JR
         # FIRST LAST is the usual court order, but some filings write LAST FIRST with no comma, so
         # the name as written is asked second, before the bare surname.
-        qs = (['%s %s' % (parts[-1], parts[0]), ' '.join(parts[:2]), parts[-1]]
+        sep = ',' if comma else ' '
+        qs = (['%s%s%s' % (parts[-1], sep, parts[0]), sep.join(parts[:2]), parts[-1] + (',' if comma else '')]
               if len(parts) > 1 else [o])
     out = []
     for q in qs:
-        q = ' '.join(_sql(q).split())
+        # _sql blanks every comma; on the Broward person path each side is cleaned and the comma put back
+        q = ','.join(' '.join(_sql(p).split()) for p in q.split(',')) if comma else ' '.join(_sql(q).split())
         if len(q) >= 3 and q not in out:
             out.append(q)
     return out
@@ -512,7 +521,7 @@ def resolve_pagis_name(rec, names=None, q=None, enrich=None):
 
 def _resolve_name(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name'):
     owner = rec.get('owner') or ''
-    qs = queries(owner)
+    qs = queries(owner, co_no)
     hits, tried, unreachable = [], [], True
     for i, q in enumerate(qs):
         got = roll_name(q, fetch, co_no)
@@ -548,7 +557,7 @@ def _resolve_name(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name'):
                 'evidence': 'state roll: %d parcel(s) under %s, none carrying every name token'
                             % (len(hits), tried)}
     if len(matches) > 1:
-        return {'confidence': 'low', 'needsHuman': True,
+        return {'confidence': 'low', 'needsHuman': True, 'rung': rung,
                 'evidence': 'state roll: %d parcels in the county carry the full name; the name cannot '
                             'pick one' % len(matches),
                 'candidates': [{'folio': str(h.get('PARCEL_ID') or ''), 'addr': _site(h)[0],
@@ -616,6 +625,10 @@ def run(limit=0, src=SRC, out=OUT, fetch=None, pause=PAUSE_S, today=None, say=pr
         except Exception:
             prev = {}
     todo = [r for r in recs if _due(prev.get(r['case']), today)]
+    if county == 'BROWARD':
+        # BCPA (broward_resolve.py) asks every new Broward case first; the roll is asked only for its 'none' rows
+        todo = [r for r in todo if isinstance(prev.get(r['case']), dict)
+                and prev[r['case']].get('confidence') == 'none' and not prev[r['case']].get('rung')]
     if limit:
         todo = todo[:limit]
     say('%d %s LP rows, %d to resolve by owner name' % (len(recs), county, len(todo)))
@@ -655,9 +668,9 @@ def run(limit=0, src=SRC, out=OUT, fetch=None, pause=PAUSE_S, today=None, say=pr
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--limit', type=int, default=0)
-    ap.add_argument('--county', default='palm-beach', choices=['palm-beach', 'miami'])
+    ap.add_argument('--county', default='palm-beach', choices=['palm-beach', 'miami', 'broward'])
     a = ap.parse_args()
-    run(limit=a.limit, county={'palm-beach': 'PALM BEACH', 'miami': 'MIAMI-DADE'}[a.county])
+    run(limit=a.limit, county={'palm-beach': 'PALM BEACH', 'miami': 'MIAMI-DADE', 'broward': 'BROWARD'}[a.county])
     return 0
 
 

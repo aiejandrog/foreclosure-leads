@@ -171,6 +171,9 @@ def main():
     # name ladder is their only path to an address. Runs before lp_values on purpose: it writes
     # its own value/homestead from the cadastral, and lp_values' MD cache would skip them anyway.
     run('RESOLVE BROWARD (BCPA name ladder)', [os.path.join('fl_lp', 'broward_resolve.py')])
+    # BCPA's 'none' rows, asked again on the free state roll (which writes Broward owners 'LAST,FIRST').
+    # Before broward_pin so a 2+ parcel `br-roll` low can be promoted off the mortgage PIN the same night.
+    run('RESOLVE BROWARD (owner name on the state roll)', [os.path.join('fl_lp', 'palmbeach_resolve.py'), '--county', 'broward'])
     # The name ladder (and lp_resolve2's revocations) leave a defendant who owns several parcels at `low`.
     # The mortgage the lis pendens forecloses prints the parcel: OCR its PIN and promote only on an exact
     # folio match. Bounded (40 rows / 15 min, cached per case) and optional — it exits 2 when AcclaimWeb or

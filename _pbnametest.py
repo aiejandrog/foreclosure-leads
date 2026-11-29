@@ -139,10 +139,64 @@ with tempfile.TemporaryDirectory() as td:
 
 # ---- 5. wiring -----------------------------------------------------------------------------------------------
 ref = open(os.path.join(HERE, 'lp_refresh.py'), encoding='utf-8').read()
-i_pb, i_val, i_bw = ref.find('palmbeach_resolve.py'), ref.find("run('VALUE (lp_values)'"), ref.find("broward_pin.py')]")
+i_pb, i_val, i_bw = ref.find("palmbeach_resolve.py')])"), ref.find("run('VALUE (lp_values)'"), ref.find("broward_pin.py')]")
 rec('5a: the chain resolves Palm Beach names before it values them', 0 < i_bw < i_pb < i_val, (i_bw, i_pb, i_val))
 ll = open(os.path.join(HERE, 'lp_leads.py'), encoding='utf-8').read()
 rec('5b: a one-parcel Palm Beach match gets the Broward one-parcel treatment', "in ('BROWARD', 'PALM BEACH')):" in ll)
+
+i_bcpa, i_brroll = ref.find("broward_resolve.py')])"), ref.find("'palmbeach_resolve.py'), '--county', 'broward']")
+rec('5c: the Broward roll step runs after the BCPA ladder and before the mortgage-PIN step',
+    0 < i_bcpa < i_brroll < i_bw, (i_bcpa, i_brroll, i_bw))
+
+# ---- 7. Broward on the state roll (co_no 16 writes 'LAST,FIRST', comma and no space) --------------------------
+rec('7a: a Broward person keeps the comma', PN.queries('DOE, JANE Q', 16) == ['DOE,JANE', 'DOE,'], PN.queries('DOE, JANE Q', 16))
+rec('7b: FIRST LAST on Broward -> LAST,FIRST, FIRST,LAST, LAST,',
+    PN.queries('JANE DOE', 16) == ['DOE,JANE', 'JANE,DOE', 'DOE,'], PN.queries('JANE DOE', 16))
+rec('7c: the same name on Palm Beach still has no comma', PN.queries('DOE, JANE Q', 60) == ['DOE JANE', 'DOE'], PN.queries('DOE, JANE Q', 60))
+rec('7d: a Broward entity is unchanged', PN.queries('TESTCO HOLDINGS LLC', 16) == ['TESTCO HOLDINGS LLC', 'TESTCO HOLDINGS'])
+rec('7e: a quote never reaches a Broward query', "'" not in ' '.join(PN.queries("O'TESTLY, PAT", 16)), PN.queries("O'TESTLY, PAT", 16))
+
+
+def bparcel(pid, owner, hs=0):
+    return dict(parcel(pid, owner, hs=hs), CO_NO=16, PHY_CITY='TESTVILLE')
+
+
+fb = roll({'DOE,JANE': [bparcel('504200000010', 'DOE,JANE Q', hs=50000)]})
+r = PN.resolve_row({'owner': 'DOE, JANE Q'}, fetch=fb, pause=0, co_no=16, rung='br-roll')
+rec('7f: one Broward parcel + homestead is high on br-roll', r['confidence'] == 'high' and r['rung'] == 'br-roll'
+    and r['folio'] == '504200000010' and all('CO_NO=16' in w for w in fb.asked), r)
+r = PN.resolve_row({'owner': 'DOE, JANE Q'}, fetch=roll({'DOE,JANE': [bparcel('504200000010', 'DOE,JANE Q')]}),
+                   pause=0, co_no=16, rung='br-roll')
+rec('7g: without homestead it is medium and needs a person', r['confidence'] == 'medium' and r['needsHuman'] is True, r)
+r = PN.resolve_row({'owner': 'DOE, JANE Q'}, fetch=roll({'DOE,JANE': [bparcel('1', 'DOE,JANE Q'), bparcel('2', 'DOE,JANE')]}),
+                   pause=0, co_no=16, rung='br-roll')
+rec('7h: two agreeing parcels are low with candidates, tagged br-roll',
+    r['confidence'] == 'low' and len(r['candidates']) == 2 and r['rung'] == 'br-roll' and 'addr' not in r, r)
+from fl_lp import broward_pin as BP  # noqa: E402
+rec('7i: the mortgage-PIN step picks up a br-roll low', BP.eligible(dict(r, county='BROWARD')))
+
+with tempfile.TemporaryDirectory() as td:
+    src, out = os.path.join(td, 'lis.json'), os.path.join(td, 'addr.json')
+    json.dump([
+        {'county': 'BROWARD', 'case': 'CACE-26-000101', 'owner': 'DOE, JANE Q'},
+        {'county': 'BROWARD', 'case': 'CACE-26-000102', 'owner': 'DOE, JANE Q'},
+        {'county': 'BROWARD', 'case': 'CACE-26-000103', 'owner': 'DOE, JANE Q'},
+        {'county': 'BROWARD', 'case': 'CACE-26-000104', 'owner': 'DOE, JANE Q'},
+        {'county': 'PALM BEACH', 'case': '502026CA000101XXXAMB', 'owner': 'DOE, JANE Q'},
+    ], open(src, 'w'))
+    kept = {'confidence': 'high', 'rung': 'bcpa-name', 'addr': '1 KEEP ST', 'county': 'BROWARD'}
+    pinned = {'confidence': 'none', 'rung': 'mortgage-pin', 'county': 'BROWARD'}
+    json.dump({'CACE-26-000101': {'confidence': 'none', 'county': 'BROWARD', 'evidence': 'BCPA: 3 hits'},
+               'CACE-26-000102': kept, 'CACE-26-000104': pinned}, open(out, 'w'))
+    fb = roll({'DOE,JANE': [bparcel('504200000010', 'DOE,JANE Q', hs=50000)]})
+    counts = PN.run(src=src, out=out, fetch=fb, pause=0, today=dt.date(2026, 11, 29), say=lambda *a: None, county='BROWARD')
+    got = json.load(open(out))
+    rec('7j: a BCPA none row is resolved on the roll', got['CACE-26-000101']['confidence'] == 'high'
+        and got['CACE-26-000101']['rung'] == 'br-roll' and got['CACE-26-000101']['county'] == 'BROWARD', got['CACE-26-000101'])
+    rec('7k: a row BCPA settled is not touched', got['CACE-26-000102'] == kept)
+    rec('7l: a case BCPA has not asked yet is left to BCPA', 'CACE-26-000103' not in got)
+    rec('7m: a none from another rung is left alone, and Palm Beach rows are not asked',
+        got['CACE-26-000104'] == pinned and '502026CA000101XXXAMB' not in got and counts == {'high': 1}, counts)
 
 # ---- 6. the Call Mode card --------------------------------------------------------------------------------------
 import call_mode as CM  # noqa: E402
