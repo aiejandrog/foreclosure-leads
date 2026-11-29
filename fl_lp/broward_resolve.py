@@ -41,6 +41,7 @@ sys.path.insert(0, REPO)
 import requests                                     # noqa: E402
 from lp_resolve2 import owner_agrees, toks          # noqa: E402  (the wrong-Garcia guard)
 import fl_cadastral as FC                           # noqa: E402
+from fl_lp.palmbeach_resolve import _due, RESOLVER_V  # noqa: E402  (30-day 'none' retry, shared)
 
 SRC = os.path.join(REPO, 'lis_pendens.json')
 OUT = os.path.join(REPO, 'lp_addresses.json')
@@ -172,7 +173,7 @@ def resolve_row(rec):
             break
         time.sleep(0.3)
     if unreachable:
-        return {'confidence': 'none', 'evidence': 'BCPA unreachable', 'candidates': []}
+        return {'confidence': 'none', 'evidence': 'BCPA unreachable', 'candidates': [], 'unreachable': True}
     seen_f = set()
     matches = []
     for h in hits:
@@ -281,7 +282,9 @@ def main():
             prev = json.load(open(OUT, encoding='utf-8'))
         except Exception:
             prev = {}
-    todo = [r for r in recs if r.get('case') and r['case'] not in prev]
+    today = datetime.date.today()
+    # a 'none' is asked again after 30 days (a new deed puts the name on BCPA), an outage on the next run
+    todo = [r for r in recs if r.get('case') and _due(prev.get(r['case']), today)]
     if a.limit:
         todo = todo[:a.limit]
     print('%d BROWARD LP rows, %d to resolve' % (len(recs), len(todo)))
@@ -289,7 +292,8 @@ def main():
     for i, rec in enumerate(todo, 1):
         res = resolve_row(rec)
         res.update({'case': rec['case'], 'lpOwner': rec.get('owner') or '',
-                    'legal': rec.get('legal') or '', 'county': 'BROWARD'})
+                    'legal': rec.get('legal') or '', 'county': 'BROWARD',
+                    'asked': today.isoformat(), 'v': RESOLVER_V})
         prev[rec['case']] = res
         counts[res['confidence']] = counts.get(res['confidence'], 0) + 1
         if i % 25 == 0 or i == len(todo):
