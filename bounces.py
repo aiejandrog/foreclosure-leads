@@ -48,6 +48,56 @@ HARD = re.compile(
     r'|recipient (?:address )?rejected', re.I)
 SOFT = re.compile(r'\b(4\d\d|4\.\d\.\d)\b|over quota|mailbox full|try again later|temporarily', re.I)
 
+# 2026-11-29 audit: the bare `\b(550|551|553|554)\b` ran over the WHOLE notice, quoted original included,
+# so a street number such as "554" (or any 5xx in a delay notice) read as a hard bounce and blacklisted a
+# live address. A permanent failure is now decided from the machine part (RFC 3464 Action/Status) when the
+# notice has one; the text fallback ignores quoted lines and needs the 5xx beside an enhanced status or a
+# rejection phrase.
+_HARD_TEXT = re.compile(
+    r'\b5\.[0-9]\.[0-9]{1,3}\b'
+    r'|\b55[0-4][ -]+(?:5\.\d|the email account|mailbox|user|recipient|no such|address)'
+    r'|address (?:not found|couldn.t be found)'
+    r'|mailbox (?:is )?(?:disabled|unavailable|not found)'
+    r'|no such (?:user|mailbox|address)'
+    r'|user (?:unknown|doesn.t exist)'
+    r'|recipient (?:address )?rejected', re.I)
+_QUOTE_CUT = re.compile(r'^(?:-{2,}.*(?:original|forwarded).*|Received:|Message-ID:|Return-Path:)', re.I)
+
+
+def _notice_head(text):
+    keep = []
+    for ln in (text or '').splitlines():
+        if _QUOTE_CUT.match(ln.strip()):
+            break
+        if ln.lstrip().startswith('>'):
+            continue
+        keep.append(ln)
+    return chr(10).join(keep)
+
+
+def _hard_reason(msg, text):
+    """-> reason string for a PERMANENT failure, '' otherwise (soft, delayed, or no evidence)."""
+    saw_dsn = False
+    for part in msg.walk():
+        if part.get_content_type() == 'message/delivery-status':
+            for sub in (part.get_payload() or []):
+                try:
+                    action = (sub.get('Action') or '').strip().lower()
+                    status = (sub.get('Status') or '').strip()
+                except Exception:
+                    continue
+                if not action and not status:
+                    continue
+                saw_dsn = True
+                if action == 'failed' or status.startswith('5.'):
+                    return 'Status ' + (status or '5.x.x')
+    if saw_dsn:
+        return ''
+    m = _HARD_TEXT.search(_notice_head(text))
+    return m.group(0) if m else ''
+
+
+
 EMAIL_RE = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}')
 
 
@@ -160,15 +210,16 @@ def _scan_mailbox(user, pw, since, found):
         print(f'scanning {len(ids)} delivery notice(s) since {since} as {user}')
         for msg in _fetch_batched(M, ids):
             text = _body_text(msg)
-            if not HARD.search(text):
-                if SOFT.search(text):
+            _why = _hard_reason(msg, text)
+            if not _why:
+                if SOFT.search(_notice_head(text)):
                     soft_only += 1          # transient — the address may still be good
                 continue
             for addr in _failed_recipients(msg, text, user):
                 if addr not in found:
                     found[addr] = {
                         'first_seen': str(date.today()),
-                        'reason': (HARD.search(text).group(0) if HARD.search(text) else 'hard bounce'),
+                        'reason': _why or 'hard bounce',
                     }
         return len(ids), soft_only
     finally:
