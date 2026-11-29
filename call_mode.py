@@ -7470,6 +7470,9 @@ function _lkSoon(r){ return !!r && !r.lp && !r.xf && typeof r.d === 'number' && 
 function _lkGroup(r){
   try{ if(wqSet()[r.c]) return 0; }catch(e){}
   if(_lkSoon(r)) return 1;
+  /* 2026-11-29 audit: a sale 15-45 days out is call_rows' band 0 (the prime window); it was below every
+     new filing. 1.5 keeps _lkSoon, its "Sale in 14 days" button and the group-1/2 chips as they were. */
+  if(!r.lp && !r.xf && typeof r.d === 'number' && r.d > 14 && r.d <= 45) return 1.5;
   var f = _filedMs(r);
   if((r.lp || r.xf) && f && (Date.now() - f) <= 14*86400000) return 2;
   if(!r.lp && !r.xf && typeof r.d === 'number' && r.d >= 0 && r.d < 9999) return 3;
@@ -7483,7 +7486,7 @@ function lkSorted(){
     if(a.g === 0){ var da = (typeof a.r.d === 'number' && a.r.d >= 0) ? a.r.d : 99999,
                          db = (typeof b.r.d === 'number' && b.r.d >= 0) ? b.r.d : 99999;
                    return (da - db) || (_filedMs(b.r) - _filedMs(a.r)) || (a.ix - b.ix); }
-    if(a.g === 1 || a.g === 3) return (a.r.d - b.r.d) || (a.ix - b.ix);
+    if(a.g === 1 || a.g === 1.5 || a.g === 3) return (a.r.d - b.r.d) || (a.ix - b.ix);
     return (_filedMs(b.r) - _filedMs(a.r)) || (a.ix - b.ix);
   }).map(function(o){ return o.r; });
 }

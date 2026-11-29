@@ -226,7 +226,7 @@ function pad(n){ return (n<10?'0':'')+n; }
 function mdy(daysAgo){ var t=new Date(Date.now()-daysAgo*86400000); return (t.getMonth()+1)+'/'+t.getDate()+'/'+t.getFullYear(); }
 var notes = {W:{wq:'2026-10-26'}, W2:{wq:'2026-10-26'}};
 var LK = [{c:'OLDLP', lp:1, x:mdy(60)}, {c:'S30', x:'12/31/2099', d:30}, {c:'NEW2', lp:1, x:mdy(2)},
-          {c:'S5', x:'12/31/2099', d:5}, {c:'W', lp:1, x:mdy(90)}, {c:'NEW6', lp:1, x:mdy(6)}, {c:'W2', x:'12/31/2099', d:3}];
+          {c:'S5', x:'12/31/2099', d:5}, {c:'W', lp:1, x:mdy(90)}, {c:'NEW6', lp:1, x:mdy(6)}, {c:'W2', x:'12/31/2099', d:3}, {c:'S90', x:'12/31/2099', d:90}];
 function lkRows(){ return LK; }
 var LKSKIPPED = false, LKVACANT = false; function lkSkippedRows(){ return []; } function lkVacantRows(){ return []; }
 console.log(JSON.stringify(lkSorted().map(function(r){ return r.c; })));
@@ -234,8 +234,8 @@ console.log(JSON.stringify(lkSorted().map(function(r){ return r.c; })));
 rc, so, se = node(H3)
 rec('lookup harness runs', rc == 0, se)
 order = json.loads(so.strip().splitlines()[-1]) if rc == 0 else []
-rec('Find a number: worker picks, then a sale within 14 days (soonest), then filings from the last 14 days newest first, then later sales, then the rest',
-    order == ['W2', 'W', 'S5', 'NEW2', 'NEW6', 'S30', 'OLDLP'], order)
+rec('Find a number: worker picks, then a sale within 14 days (soonest), then a sale 15-45 days out (the dial sort prime window), then filings from the last 14 days newest first, then later sales, then the rest',
+    order == ['W2', 'W', 'S5', 'S30', 'NEW2', 'NEW6', 'S90', 'OLDLP'], order)
 rec('the lookup box takes an email too and routes it to the same gated composer',
     "if(/@/.test(v) && !_lkPhones(v).length){" in SRC and "screenMail(_row, v, function(){ SCREEN = 'lead'; BLANE = '__lk'; render(); });" in SRC
     and "_n.wpe.push(_ck.addr)" in SRC
