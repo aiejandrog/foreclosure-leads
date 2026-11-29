@@ -450,7 +450,7 @@ def _ledger_save(charged=None, final=False):
 _PAID_QS = {'last': None}
 
 
-def fetch_via_turnstile(owner_lf, tries=3, searchtype='Name/Document'):
+def fetch_via_turnstile(owner_lf, tries=3, searchtype='Name/Document', date_from='', doc_type=''):
     """THE UNLOCK — pull an owner's recorded docs by solving Cloudflare Turnstile (2Captcha), no
     browser. Solves the token, POSTs the same standardsearch the app uses with it in the
     x-recaptcha-token header, then the (ungated) getStandardRecords GET. Returns models or None.
@@ -466,8 +466,9 @@ def fetch_via_turnstile(owner_lf, tries=3, searchtype='Name/Document'):
     # so a broad last-name pool is safe. Companies stay whole (owner_lf[1] is empty for them).
     party = owner_lf[0].strip()
     url = (OR_BASE + 'api/home/standardsearch?partyName=' + urllib.parse.quote(party)
-           + '&dateRangeFrom=&dateRangeTo=&documentType=&searchT=&firstQuery=y&searchtype='
-           + urllib.parse.quote(searchtype))
+           + '&dateRangeFrom=' + urllib.parse.quote(date_from, safe='') + '&dateRangeTo=&documentType='
+           + urllib.parse.quote(doc_type) + '&searchT=' + urllib.parse.quote(doc_type)
+           + '&firstQuery=y&searchtype=' + urllib.parse.quote(searchtype))
     for _ in range(max(1, tries)):
         if not _may_submit():
             return None
@@ -499,6 +500,41 @@ def fetch_via_turnstile(owner_lf, tries=3, searchtype='Name/Document'):
         # isValidSearch:false with a fresh token = a bad solve; loop and re-solve
         time.sleep(1)
     return None
+
+# ---- the 500-record cap (audit 2026-11-29, item #8) ----------------------------------------------
+# The clerk returns at most 500 records and they are the 500 OLDEST, so on a busy surname the newest
+# (foreclosed) mortgage is the one that falls off. A capped search is asked once more: mortgages only,
+# recorded from the appraiser's latest deed date minus 30 days (_pa_sale_refs, cached and free), and
+# the two results are merged. UNVERIFIED AGAINST THE LIVE CLERK: the documentType code (records read
+# 'MORTGAGE - MOR'; clerk_session.or_search_qs sends the same field) and the MM/DD/YYYY date format.
+OR_CAP = 500
+OR_MTG_DOC_TYPE = os.environ.get('DEALFLOW_OR_MTG_TYPE') or 'MOR'
+
+
+def narrow_capped(models, owner_lf, folio, fetch=None, refs=None):
+    """(models, narrowed_complete). Unchanged unless `models` hit the cap. narrowed_complete is True
+    only when the narrowed search itself came back under the cap. `fetch(owner_lf, date_from,
+    doc_type)` is the paid search (default fetch_via_turnstile: spend cap and ledgers apply)."""
+    if not models or len(models) < OR_CAP:
+        return models, False
+    if refs is None:
+        refs = _pa_sale_refs(folio)
+    dates = [d for d in (_parse_recd((x or {}).get('d')) for x in (refs or ())) if d]
+    if not dates:
+        return models, False
+    frm = (max(dates) - datetime.timedelta(days=30)).strftime('%m/%d/%Y')
+    nm = (fetch or (lambda o, f, t: fetch_via_turnstile(o, date_from=f, doc_type=t)))(owner_lf, frm, OR_MTG_DOC_TYPE)
+    if not nm:
+        return models, False
+    out, seen = list(models), {_rec_key(r) for r in models} - {None}
+    for r in nm:
+        k = _rec_key(r)
+        if k is not None and k in seen:
+            continue
+        seen.add(k)
+        out.append(r)
+    return out, len(nm) < OR_CAP
+
 
 # ---- folio-keyed search (DEALFLOW_OR_FOLIO=1, default OFF) ---------------------------------------
 # WHY (2026-10-29): the owner search is by SURNAME, so a common name returns every family of that name
@@ -2205,6 +2241,15 @@ def _run(a, ap):
                 models, _folio_only = folio_merge(models, _fm, folio)
                 if _folio_only:
                     _src = 'folio'
+            _narrowed = None                                  # the 500-record cap: one narrowed re-ask
+            if (models and len(models) >= OR_CAP and not _folio_only and not a.cached_only
+                    and not a.models_file and (a.repull or not a.reanalyze)):
+                _nsp = split_owner(_searched.replace(' (defendant)', ''))
+                if _nsp:
+                    _n0 = len(models)
+                    models, _narrowed = narrow_capped(models, _nsp, folio)
+                    if len(models) == _n0 and not _narrowed:
+                        _narrowed = None                      # nothing came back: an ordinary capped chain
             if models is None and not a.cached_only and not a.reanalyze:
                 # every lead this run could not read goes to the browser job's queue, whatever the
                 # reason, and whatever the owner field holds (2026-11-13: nothing is skipped)
@@ -2250,6 +2295,11 @@ def _run(a, ap):
                 if _refs is not None:                       # the appraiser answered: do not ask again
                     res['deed_anchor_tried'] = time.strftime('%Y-%m-%d')
             res['searched_as'] = _searched
+            if _narrowed is not None:
+                # still 'capped' unless the narrowed (mortgages since the deed) search was itself whole
+                res['capped_narrowed'] = 'complete' if _narrowed else 'capped'
+                if _narrowed:
+                    res['capped'] = False
             if _jsrc:
                 res['judgment_source'] = _jsrc          # 'court copy': equity_state.card reads it
                 res['judgment_used'] = judg
