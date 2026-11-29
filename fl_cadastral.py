@@ -23,10 +23,11 @@ UA = 'foreclosure-leads/1.1'
 # FL DOR county numbers (from the cadastral's CO_NO). Broward=16 validated live; the tri-county set below
 # is verified in the self-test. Add more as needed (query CO_NO=<n> for a known city to confirm).
 COUNTY_NO = {   # FDOR CO_NO is alphabetical from 11 (11=Alachua, 13=Bay, 16=Broward...). Broward=16 validated live.
-    'MIAMI-DADE': 53, 'MIAMIDADE': 53, 'DADE': 53,
+    # Miami-Dade is listed as Dade (23). It was 53 until 2026-11-29, which is Martin: name searches hit Martin.
+    'MIAMI-DADE': 23, 'MIAMIDADE': 23, 'DADE': 23,
     'BROWARD': 16,
     'PALM BEACH': 60, 'PALMBEACH': 60,
-    'MONROE': 54, 'MARTIN': 52,
+    'MONROE': 54, 'MARTIN': 53,
 }
 FLDS = ('PARCEL_ID,CO_NO,OWN_NAME,OWN_ADDR1,OWN_CITY,OWN_STATE,OWN_ZIPCD,'
         'PHY_ADDR1,PHY_CITY,PHY_ZIPCD,JV,AV_NSD,TV_NSD,JV_HMSTD,LND_VAL,LND_SQFOOT,'

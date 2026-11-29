@@ -173,12 +173,12 @@ with tempfile.TemporaryDirectory() as td:
     ], open(src, 'w'))
     counts = PN.run(src=src, out=out, fetch=fetch, pause=0, today=dt.date(2026, 11, 16), say=lambda *a: None, county='MIAMI-DADE')
     got = json.load(open(out))
-    rec('5a: only the case-walk row is resolved, on the Miami-Dade roll (county 53)',
+    rec('5a: only the case-walk row is resolved, on the Miami-Dade roll (county 23)',
         list(got) == ['2026-000104-CA-01'] or list(got) == [W.case_no(2026, 104)], list(got))
     e = got[W.case_no(2026, 104)]
     rec('5b: it is graded like Broward and Palm Beach and carries the md rung and county',
         e['confidence'] == 'high' and e['rung'] == 'md-name' and e['county'] == 'MIAMI-DADE' and e['folio'] == '3040320410710', e)
-    rec('5c: the query used county number 53', asked and all('CO_NO=53' in w for w in asked), asked)
+    rec('5c: the query used county number 23', asked and all('CO_NO=23' in w for w in asked), asked)
     counts2 = PN.run(src=src, out=out, fetch=fetch, pause=0, today=dt.date(2026, 11, 17), say=lambda *a: None, county='MIAMI-DADE')
     rec('5d: a resolved case is not asked again', counts2 == {}, counts2)
 

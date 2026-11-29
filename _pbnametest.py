@@ -268,8 +268,8 @@ rec('8m: a printed parcel now owned by someone else says so', r['confidence'] ==
 r = PN.resolve_row({'owner': 'TESTER, PAT', 'legal': LEG},
                    fetch=pcn_roll([], [parcel('9', 'TESTER PAT', hs=1)]), pause=0)
 rec('8n: a printed parcel the roll does not have falls back to the name', r['folio'] == '9' and r['rung'] == 'pb-name', r)
-r = PN.resolve_row({'owner': 'TESTER, PAT', 'legal': LEG}, fetch=pcn_roll([parcel('00424717190001730', 'TESTER PAT')]),
-                   pause=0, co_no=53, rung='md-name')
+r = PN.resolve_row({'owner': 'TESTER, PAT', 'legal': LEG}, fetch=pcn_roll([parcel('00424717190001730', 'TESTER PAT')],
+                   [parcel('3040320410710', 'TESTER PAT')]), pause=0, co_no=PN.COUNTIES['MIAMI-DADE'][0], rung='md-name')
 rec('8o: the parcel-number rung is Palm Beach only', r.get('rung') != 'pb-pcn', r)
 today = dt.date(2026, 11, 18)
 rec('8p: a v1 "none" is asked again at once; a v2 "none" waits',
@@ -281,6 +281,26 @@ full2 = [parcel(str(i), 'DRALUCK PERSON%d' % i) for i in range(PN.PAGE)]
 r = PN.resolve_row({'owner': 'PAULA DRALUCK'},
                    fetch=roll({'DRALUCK PAULA': [], 'PAULA DRALUCK': [parcel('5', 'PAULA DRALUCK', hs=1)], 'DRALUCK': full2}), pause=0)
 rec('8r: a filing written LAST FIRST without a comma is found by the name as written', r['folio'] == '5', r)
+# FDOR CO_NO is alphabetical from Alachua=11: Dade=23, Martin=53. Until 2026-11-29 Miami-Dade was 53 and
+# every md-name hit was a Martin County parcel (PCN-shaped id, Stuart / Palm City / Hobe Sound).
+from fl_cadastral import COUNTY_NO  # noqa: E402
+rec('8s: Miami-Dade is FDOR county 23 and Martin is 53',
+    COUNTY_NO['MIAMI-DADE'] == COUNTY_NO['MIAMIDADE'] == COUNTY_NO['DADE'] == 23 and COUNTY_NO['MARTIN'] == 53
+    and PN.COUNTIES['MIAMI-DADE'][0] == 23, (COUNTY_NO, PN.COUNTIES))
+MD = PN.COUNTIES['MIAMI-DADE'][0]
+r = PN._resolve_name({'owner': 'TESTER, PAT'}, fetch=roll({'TESTER PAT': [parcel('00-42-47-17-19-000-1730', 'TESTER PAT', hs=1)]}),
+                     pause=0, co_no=MD, rung='md-name')
+rec('8t: a Miami-Dade hit whose parcel id is not a 13-digit folio is refused', r['confidence'] == 'none' and 'addr' not in r, r)
+r = PN._resolve_name({'owner': 'TESTER, PAT'}, fetch=roll({'TESTER PAT': [parcel('30-4032-041-0710', 'TESTER PAT', hs=1)]}),
+                     pause=0, co_no=MD, rung='md-name')
+rec('8u: a 13-digit Miami-Dade folio is taken', r['confidence'] == 'high' and r['rung'] == 'md-name', r)
+old_md = {'confidence': 'high', 'rung': 'md-name', 'county': 'MIAMI-DADE', 'folio': '00424717190001730',
+          'asked': '2026-11-17', 'v': 3}
+rec('8v: a pre-v4 Miami-Dade name row (searched on the Martin roll) is asked again; a v4 one and a Palm Beach one are not',
+    PN._due(old_md, today) and PN._due(dict(old_md, confidence='low', rung=None), today)
+    and not PN._due(dict(old_md, v=4, folio='3040320410710'), today)
+    and not PN._due(dict(old_md, county='PALM BEACH', rung='pb-name'), today)
+    and not PN._due(dict(old_md, rung='md-pagis'), today), old_md)
 
 # ---- 9. the legal description on the county parcel layer (pb-legal) ---------------------------------
 g = PN.parse_pb_legal('B: 4 L: 8 SUB: SAMPLE ESTATES # 01 PCN: Case Number: Case Number: 502099CC000001XXXASB')

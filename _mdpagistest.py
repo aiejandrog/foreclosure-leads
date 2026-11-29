@@ -69,7 +69,7 @@ LR.q = fq([parcel('7', 'RIVERA LUIS')])
 orig_enrich = P.FC.enrich
 P.FC.enrich = lambda *a, **k: HS(0)
 try:
-    out = P.resolve_row(rec, fetch=lambda where, n: [], pause=0, co_no=53, rung='md-name')
+    out = P.resolve_row(rec, fetch=lambda where, n: [], pause=0, co_no=23, rung='md-name')
     check('resolve_row falls through to the county layer for Miami-Dade', out['confidence'] == 'high'
           and out['rung'] == 'md-pagis')
     out = P.resolve_row(rec, fetch=lambda where, n: [], pause=0, co_no=60, rung='pb-name')

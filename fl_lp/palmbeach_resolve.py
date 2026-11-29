@@ -53,11 +53,13 @@ OUT = os.path.join(REPO, 'lp_addresses.json')
 CO_NO = 60                # Palm Beach; the default for every function below
 # County numbers on the FL DOR roll. Miami-Dade was added 2026-11-16 for the case-walk rows (md_case_walk.py),
 # which carry a defendant name and no legal description, exactly like Palm Beach court filings.
-COUNTIES = {'PALM BEACH': (60, 'pb-name'), 'MIAMI-DADE': (53, 'md-name')}
+COUNTIES = {'PALM BEACH': (60, 'pb-name'), 'MIAMI-DADE': (23, 'md-name')}   # FDOR: Dade=23 (53 is Martin)
 RUNGS = ('pb-name', 'md-name', 'md-pagis', 'pb-pcn', 'pb-legal')
 # v2 (2026-11-18): the parcel number printed in a recorded lis pendens, non-owner parties skipped, and
 # both name orders tried. A 'none' written by v1 is asked again at once instead of after RETRY_NONE_DAYS.
-RESOLVER_V = 3            # v3 (2026-11-26): Miami-Dade also asks the county parcel layer by full name
+RESOLVER_V = 4            # v3 (2026-11-26): Miami-Dade also asks the county parcel layer by full name
+# v4 (2026-11-29): Miami-Dade is FDOR county 23. Every v3-or-older Miami-Dade name row was searched on the
+# Martin County roll (53), so _due asks those again whatever their confidence.
 PAGE = 60                 # rows asked per query; a full page on a bare last name = too common
 PAUSE_S = 0.35
 ENTITY_RE = re.compile(r'\b(LLC|INC|CORP|TRUST|ASSN|ASSOC|CO|LP|LTD|DMCC|PLLC|BANK|ESTATE)\b')
@@ -412,7 +414,7 @@ def resolve_row(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name', gis
         if best is None or res.get('unreachable'):
             best = res
     res = legal_low or best
-    if co_no == 53 and (not res or res.get('confidence') == 'none'):
+    if co_no == COUNTIES['MIAMI-DADE'][0] and (not res or res.get('confidence') == 'none'):
         got = resolve_pagis_name(rec, names)
         if got and got.get('confidence') != 'none':
             return got
@@ -536,6 +538,8 @@ def _resolve_name(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name'):
     for h in hits:
         if agrees(owner, h.get('OWN_NAME', '')):
             f = str(h.get('PARCEL_ID') or '').strip()
+            if co_no == COUNTIES['MIAMI-DADE'][0] and len(re.sub(r'\D', '', f)) != 13:
+                continue                               # not a Miami-Dade folio: the hit is from another county
             if f and f not in seen:
                 seen.add(f)
                 matches.append(h)
@@ -578,6 +582,9 @@ def _due(prev_entry, today):
     """A Palm Beach case is (re)asked when it has no entry, or a 'none' older than the retry wait."""
     if not isinstance(prev_entry, dict):
         return True
+    if (prev_entry.get('county') == 'MIAMI-DADE' and prev_entry.get('rung') in ('md-name', None)
+            and int(prev_entry.get('v') or 1) < 4):
+        return True                                    # searched on the Martin roll (see RESOLVER_V)
     if prev_entry.get('rung') not in RUNGS and prev_entry.get('confidence') in ('high', 'medium', 'low'):
         return False                                   # another rung settled it: never overwritten
     if prev_entry.get('confidence') != 'none':
