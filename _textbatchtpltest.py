@@ -127,18 +127,19 @@ S = out['S']
 rec('a template for every _textBodies branch',
     sorted(S) == sorted(['cold', 'urgent', 'lp', 'td', 'followup', 't3']), sorted(S))
 rec('every template is the exact _textBodies output', all(out['same'].values()), out['same'])
+# 2026-11-29: updated to the shipped copy (the 2026-11-20 FINAL NOTICE rewrite): ENGLISH ONLY (es is empty
+# on purpose), prospect name + street as placeholders, the counsel let-me-know sentence still present
+# (capitalised now), "Text C ... R", and no sender-first-name opening ("hi [first name], <sender>").
 for k, v in S.items():
-    rec('%s: English has the placeholders and the EN let-me-know line' % k,
-        '[first name]' in v['en'] and "if now's not a good time, just let me know and i won't text you again." in v['en'],
-        v['en'])
-    rec('%s: Spanish has the ES let-me-know line' % k,
-        'si ahora no es buen momento, solo digamelo y no le vuelvo a escribir.' in v['es'], v['es'])
-    rec('%s: no "Reply STOP" in either language' % k,
-        'reply stop' not in (v['en'] + v['es']).lower() and 'responda stop' not in (v['en'] + v['es']).lower())
-    # 2026-10-26: the texts sign with the sender's first name only ("test sender" -> "test").
-    rec('%s: the sender first name is filled in' % k,
-        v['en'].startswith('hi [first name], test ') and 'test sender' not in v['en']
-        and ' test ' in v['es'] and 'test sender' not in v['es'], v['en'][:60])
+    en, lo = v['en'], v['en'].lower()
+    rec('%s: English is the FINAL NOTICE copy with the name and street placeholders' % k,
+        en.startswith('FINAL NOTICE from Biscayne Solutions Group:') and '[first name]' in en
+        and '[street]' in en and 'final attempt to reach you' in lo, en)
+    rec("%s: the let-me-know line is still in the English text" % k,
+        "if now's not a good time, just let me know and i won't text you again." in lo, en)
+    rec('%s: Spanish is empty (one language leaves the phone)' % k, v['es'] == '', v['es'])
+    rec('%s: no "Reply STOP" in the text' % k, 'reply stop' not in lo and 'responda stop' not in lo)
+    rec('%s: the confirm / reschedule keys are named' % k, 'text c to confirm or r to reschedule' in lo, en)
 K = out['keys']
 rec('_smsTplKey follows _textBodies order',
     K == {'urgent/CC': 'urgent', 't3/LP': 't3', 'followup/LP': 'followup', 'cold/TD': 'td',
@@ -199,7 +200,9 @@ rec('Start text batch shows the template, not the first composer',
 rec('the template has English and Spanish', 'English' in P['html'] and 'Espa&ntilde;ol' in P['html'])
 rec('one card per group, with its count',
     'First text &middot; 2 people' in P['html'] and 'Second text (follow-up) &middot; 1 person' in P['html'], P['html'][:600])
-rec('the card bodies are the baked templates', S['cold']['es'] in P['html'] and S['followup']['en'] in P['html'])
+# the worker screen HTML-escapes the body (_esc2): "Msg&data" becomes "Msg&amp;data"
+_esc = lambda t: t.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+rec('the card bodies are the baked templates', _esc(S['cold']['en']) in P['html'] and _esc(S['followup']['en']) in P['html'])
 rec('a lead with no group is counted, not dropped', '1 more already have their message filled in' in P['html'])
 rec('the screen tells him to mark stops from his phone in Call Mode', 'Do Not Contact in Call Mode' in P['html'])
 rec('Start sending and Not now are both on the screen', P['go'] and P['cancel'])
@@ -209,9 +212,12 @@ rec('Start sending re-checks the hold', run['goHeld']['tbOn'] is False and run['
 ST = run['step']
 rec('Start sending runs the batch from the first lead',
     ST['tbOn'] is True and ST['TBI'] == 0 and 'Text batch &middot; 1 of 4' in ST['html'], ST['html'][:300])
-rec('the step shows the English block and the Spanish block separately',
-    re.search(r'English</div><div[^>]*>[^<]*Ana', ST['html']) is not None
-    and re.search(r'Espa&ntilde;ol</div><div[^>]*>hola Ana', ST['html']) is not None, ST['html'][:900])
+# 2026-11-29: English only now (the 11-20 FINAL NOTICE copy has no Spanish body), so the step shows the
+# English block with the prospect's name and no Spanish block at all.
+rec('the step shows the English block, with the name filled in',
+    re.search(r'English</div><div[^>]*>[^<]*Ana', ST['html']) is not None, ST['html'][:900])
+rec('the step shows no empty Spanish block (one language leaves the phone)',
+    re.search(r'Espa&ntilde;ol</div><div[^>]*>\s*</div>', ST['html']) is None)
 rec('the step still waits for his tap before opening Messages', ST['opened'] == 0)
 
 # A REFUSED TEXT SAYS SO ON THE CARD (2026-10-16, "the text batch buttons dont work"). The bridge's
