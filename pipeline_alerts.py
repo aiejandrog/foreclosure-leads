@@ -1529,15 +1529,13 @@ def refresh_flag_signal(repo, now=None):
     return out
 
 
-def _progress_alive(now=None, max_age_s=1800):
-    """True when refresh_progress.json shows a run that has not ended and was updated recently."""
+def _progress_alive(now=None):
+    """True when the progress window calls the run live: not ended, its start flag is this run's, and
+    the newer of the last step marker and the last leads-run.log write is inside STALL_S (30 min)."""
     try:
-        import paths as _P
-        d = json.load(open(os.path.join(_P.DEALFLOW_DIR, 'refresh_progress.json'), encoding='utf-8'))
-        if d.get('ended') or not d.get('updated'):
-            return False
-        t = time.time() if now is None else float(now)
-        return 0 <= t - float(d['updated']) <= max_age_s
+        import refresh_progress as RP
+        v = RP.view(now=now)
+        return bool(v.get('running')) and not v.get('stalled')
     except Exception:
         return False
 
@@ -1553,9 +1551,10 @@ def git_blocked(repo, now=None):
         return 'refresh-running'
     # A STALE FLAG IS NOT PROOF THE RUN IS DEAD (2026-11-29 audit). Runs now take 8-14 hours, past the
     # 6h flag age, so from ~10:30 every day quick_publish / the opt-out alert push could commit while the
-    # refresh was still heading for its own final commit. The progress file is the heartbeat: its
-    # `updated` stamp moves while a run lives (refresh_progress.py watch) and `ended` is set when it
-    # finishes. A stale flag beside a heartbeat under 30 minutes old is a LIVE run.
+    # refresh was still heading for its own final commit. `updated` in refresh_progress.json moves only
+    # at step boundaries and steps run for hours, so the heartbeat is the progress window's own verdict
+    # (refresh_progress.view): the newer of the step marker and the leads-run.log mtime, under 30 min,
+    # with `ended` unset. A stale flag beside that is a LIVE run.
     if _st == 'stale' and _progress_alive(now):
         return 'refresh-running'
     if lease_held():

@@ -545,18 +545,45 @@ try:
     PA._progress_alive = _alive0
     _pd = os.path.join(flag_root, 'dealflow_dir'); os.makedirs(_pd, exist_ok=True)
     import paths as _paths
+    import refresh_progress as _RP
     _old_dir, _paths.DEALFLOW_DIR = _paths.DEALFLOW_DIR, _pd
+    # _progress_alive reads the progress window's own verdict (refresh_progress.view), which looks at
+    # RP.FLAG and RP.LOG, not at flag_root: point both at the temp folder.
+    _old_rp = (_RP.FLAG, _RP.LOG)
+    _RP.FLAG = os.path.join(flag_root, 'refresh-running.flag')
+    _RP.LOG = os.path.join(_pd, 'leads-run.log')
     try:
+        _now = time.time()
+        _st = _now - 7 * 3600
+        os.utime(_RP.FLAG, (_st, _st))
         _pf = os.path.join(_pd, 'refresh_progress.json')
-        json.dump({'updated': time.time() - 120, 'ended': None}, open(_pf, 'w'))
+        def _prog(**kw):
+            d = {'started': _st, 'updated': _now - 120, 'ended': None, 'steps': []}
+            d.update(kw); json.dump(d, open(_pf, 'w'))
+        _prog()
         rec('heartbeat 2 minutes old, run not ended: alive', PA._progress_alive() is True)
-        json.dump({'updated': time.time() - 7200, 'ended': None}, open(_pf, 'w'))
-        rec('heartbeat 2 hours old: dead run, does not block', PA._progress_alive() is False)
-        json.dump({'updated': time.time() - 60, 'ended': time.time()}, open(_pf, 'w'))
+        _prog(updated=_now - 7200)
+        rec('heartbeat 2 hours old and a silent log: dead run, does not block', PA._progress_alive() is False)
+        # The 2026-11-29 hole: `updated` moves only at step boundaries, so a step that runs for hours
+        # leaves it frozen while leads-run.log keeps moving. That is a LIVE run.
+        open(_RP.LOG, 'w').write('x')
+        os.utime(_RP.LOG, (_now - 60, _now - 60))
+        rec('step marker 2h old but run log written 60s ago: alive', PA._progress_alive() is True)
+        rec('...so a stale flag mid-step still blocks git', PA.git_blocked(flag_root) == 'refresh-running')
+        os.utime(_RP.LOG, (_now - 1900, _now - 1900))
+        rec('step marker and run log both past 30 min: does not block', PA._progress_alive() is False
+            and PA.git_blocked(flag_root) == '')
+        os.utime(_RP.LOG, (_now - 60, _now - 60))
+        _prog(updated=_now - 7200, started=_st - 3600)
+        rec('a progress file from an older run (start != flag) is not this run', PA._progress_alive() is False)
+        _prog(updated=_now - 60, ended=_now)
         rec('a run that has ended never blocks', PA._progress_alive() is False)
         os.remove(_pf)
-        rec('no progress file: not alive', PA._progress_alive() is False)
+        os.remove(_RP.FLAG)
+        rec('no progress file and no flag: not alive', PA._progress_alive() is False)
+        open(_RP.FLAG, 'w').write('x'); os.utime(_RP.FLAG, (_st, _st))
     finally:
+        _RP.FLAG, _RP.LOG = _old_rp
         _paths.DEALFLOW_DIR = _old_dir
     PA._progress_alive = lambda *a, **k: False
     calls.clear(); PA.git_publish(flag_root, push=True, run=counting_run)
