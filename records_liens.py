@@ -676,7 +676,9 @@ def camoufox_qs(browser, owner_lf, settle=9000):
         last, first = ((owner_lf[0], owner_lf[1]) if not isinstance(owner_lf, str)
                        else (owner_lf, ''))
         box.fill(last.strip())
-        if first and first.strip():
+        # the clerk indexes 'SMITH JOHN M': a box of 'JOHN MICHAEL' misses the owner, so first given only
+        first = (first or '').split()[0] if (first or '').strip() else ''
+        if first:
             for sel in ('#firstName', 'input[name="firstName"]', 'input[placeholder*="First" i]'):
                 try:
                     loc = page.locator(sel).first

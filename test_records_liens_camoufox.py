@@ -41,3 +41,26 @@ def test_camoufox_company_search_does_not_fill_first_name():
     assert r.camoufox_qs(browser, ('AMWEST FUNDING CORP', ''), settle=750)
     assert next(v for k, v in browser.page.fills.items() if '#lastName' in k) == 'AMWEST FUNDING CORP'
     assert not any('#firstName' in k for k in browser.page.fills)
+
+
+def test_camoufox_middle_name_owner_fills_first_given_name_only():
+    # the clerk indexes 'SMITH JOHN M'; a first-name box of 'JOHN MICHAEL' misses the owner's own docs
+    browser = Browser()
+    assert r.camoufox_qs(browser, ('ZEBULON', 'QUINTUS ALDOUS'), settle=750) == 'token+value'
+    assert next(v for k, v in browser.page.fills.items() if '#lastName' in k) == 'ZEBULON'
+    assert next(v for k, v in browser.page.fills.items() if '#firstName' in k) == 'QUINTUS'
+
+
+def test_http_qs_source_sends_first_given_name_only():
+    import clerk_session as cs
+
+    class FakeClerk:
+        units, count = {}, 1
+        def __init__(self): self.seen = []
+        def or_search_qs(self, name): self.seen.append(name); return 'QS'
+
+    fake = FakeClerk()
+    src = cs.HttpQsSource(fake, log=lambda *_: None)
+    assert src.qs_for(('ZEBULON', 'QUINTUS ALDOUS')) == 'QS'
+    assert src.qs_for(('ACME WIDGET HOLDINGS LLC', '')) == 'QS'
+    assert fake.seen == ['ZEBULON QUINTUS', 'ACME WIDGET HOLDINGS LLC']
