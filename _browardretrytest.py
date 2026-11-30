@@ -72,5 +72,25 @@ check('new case is asked', 'T-FRESH' in asked)
 check('results stamped asked + v',
       all(got[c].get('asked') == today.isoformat() and got[c].get('v') == RESOLVER_V for c in asked))
 check('re-asked outage row no longer flagged after a clean answer', not got['T-DOWN'].get('unreachable'))
+
+# 3. R1-2: BCPA outage none, then the roll step answers a plain none: BCPA must still re-ask next run.
+from fl_lp import palmbeach_resolve as P  # noqa: E402
+json.dump([{'case': 'T-OUT', 'county': 'BROWARD', 'owner': 'DOE, JANE'},
+           {'case': 'T-MISS', 'county': 'BROWARD', 'owner': 'DOE, JANE'}], open(src, 'w'))
+json.dump({'T-OUT': {'confidence': 'none', 'county': 'BROWARD', 'asked': today.isoformat(), 'v': RESOLVER_V,
+                     'unreachable': True},
+           'T-MISS': {'confidence': 'none', 'county': 'BROWARD', 'asked': today.isoformat(), 'v': RESOLVER_V}},
+          open(out, 'w'))
+_real_rr = P.resolve_row
+P.resolve_row = lambda rec, **k: {'confidence': 'none', 'evidence': 'x', 'candidates': []}
+P.run(src=src, out=out, pause=0, today=today, say=lambda *a: None, county='BROWARD')
+P.resolve_row = _real_rr
+got = json.load(open(out))
+tomorrow = today + datetime.timedelta(days=1)
+check('roll none after a BCPA outage keeps the outage flag, no br-roll stamp',
+      got['T-OUT'].get('unreachable') is True and not got['T-OUT'].get('rung'))
+check('...so broward_resolve re-asks it the next run', B._due(got['T-OUT'], tomorrow) is True)
+check('roll none after a clean BCPA none is stamped br-roll and waits 30 days',
+      got['T-MISS'].get('rung') == 'br-roll' and B._due(got['T-MISS'], tomorrow) is False)
 print('FAILURES:', fails)
 sys.exit(1 if fails else 0)

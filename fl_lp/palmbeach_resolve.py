@@ -652,7 +652,10 @@ def run(limit=0, src=SRC, out=OUT, fetch=None, pause=PAUSE_S, today=None, say=pr
                     'legal': rec.get('legal') or '', 'county': county,
                     'asked': today.isoformat(), 'v': RESOLVER_V})
         if county == 'BROWARD' and res.get('confidence') == 'none' and not res.get('unreachable'):
-            res['rung'] = rung                         # asked here: left to BCPA's 30-day retry, not re-asked nightly
+            if (prev.get(rec['case']) or {}).get('unreachable'):
+                res['unreachable'] = True              # BCPA was down: keep its re-ask-next-run, no rung stamp
+            else:
+                res['rung'] = rung                     # asked here: left to BCPA's 30-day retry, not re-asked nightly
         prev[rec['case']] = res
         counts[res['confidence']] = counts.get(res['confidence'], 0) + 1
         if i % 25 == 0 or i == len(todo):
