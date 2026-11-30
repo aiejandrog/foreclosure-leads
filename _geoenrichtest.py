@@ -53,23 +53,25 @@ with tempfile.TemporaryDirectory() as td:
         'MD-OLD-OK': {'lat': MIAMI[0], 'lng': MIAMI[1]},
         'MD-GONE': {'lat': MARTIN[0], 'lng': MARTIN[1]},
         'BR-OLD': {'lat': 26.1, 'lng': -80.2},
-        'MD-MOVED': {'lat': MIAMI[0], 'lng': MIAMI[1], 'a': '1 Old St|33101'},
-        'MD-SAME': {'lat': 1.0, 'lng': 2.0, 'a': '500 Same St|33101'},
+        'MD-MOVED': {'lat': MIAMI[0], 'lng': MIAMI[1], 'a': GE._akey('1 Old St', '33101')},
+        'MD-SAME': {'lat': 1.0, 'lng': 2.0, 'a': GE._akey('500 Same St', '33101')},
         'MD-MISS': {'lat': MARTIN[0], 'lng': MARTIN[1]},
-        'TWO': {'lat': 3.0, 'lng': 4.0, 'a': '600 First St|33101'},
+        'TWO': {'lat': 3.0, 'lng': 4.0, 'a': GE._akey('600 First St', '33101')},
     }, open(GE.OUT, 'w'))
     GE.main()
     got = json.load(open(GE.OUT))
     rec('a legacy Miami-Dade point in Martin is re-geocoded and stamped',
-        got['MD-OLD-MARTIN'] == {'lat': MIAMI[0], 'lng': MIAMI[1], 'a': '100 NW 1st Ave|33101'}, got.get('MD-OLD-MARTIN'))
+        got['MD-OLD-MARTIN'] == {'lat': MIAMI[0], 'lng': MIAMI[1], 'a': GE._akey('100 NW 1st Ave', '33101')}, got.get('MD-OLD-MARTIN'))
     rec('a legacy Miami-Dade point inside the county is kept as is', got['MD-OLD-OK'] == {'lat': MIAMI[0], 'lng': MIAMI[1]})
     rec('a lead with no address left drops its out-of-county point', 'MD-GONE' not in got)
     rec('a legacy Broward point is never second-guessed by the Miami-Dade box', got['BR-OLD'] == {'lat': 26.1, 'lng': -80.2})
-    rec('an address change re-geocodes', got['MD-MOVED'].get('a') == '400 New St|33101')
-    rec('the same address is not asked again', got['MD-SAME'] == {'lat': 1.0, 'lng': 2.0, 'a': '500 Same St|33101'})
+    rec('an address change re-geocodes', got['MD-MOVED'].get('a') == GE._akey('400 New St', '33101'))
+    rec('the same address is not asked again', got['MD-SAME'] == {'lat': 1.0, 'lng': 2.0, 'a': GE._akey('500 Same St', '33101')})
     rec('a stale point whose new address misses is dropped, not kept', 'MD-MISS' not in got)
     rec('two sources for one case: the first address wins, nothing re-asked', got['TWO']['lat'] == 3.0)
     rec('only the stale cases were sent', sorted(asked) == ['MD-MISS', 'MD-MOVED', 'MD-OLD-MARTIN'], asked)
+    rec('no plaintext street is written to the tracked cache',
+        not any(ch in json.dumps(got) for ch in ('Ave', ' St', '|')), json.dumps(got)[:200])
     del asked[:]
     GE.main()
     rec('a second run asks only the miss again', asked == ['MD-MISS'], asked)

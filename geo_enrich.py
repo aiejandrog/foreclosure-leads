@@ -9,6 +9,7 @@ lat/lng onto each lead. Re-runs only geocode NEW cases.
 Run:  python geo_enrich.py            # geocode all un-cached leads -> geocode_cache.json
 """
 import csv
+import hashlib
 import io
 import json
 import os
@@ -74,6 +75,12 @@ def geocode_batch(rows):
     return out
 
 
+def _akey(street, zipc):
+    """What 'a' stores: a digest of street|zip. geocode_cache.json is tracked in a PUBLIC repo, so the address itself
+    never goes in; the stale check only needs equality."""
+    return hashlib.sha1(('%s|%s' % (street, zipc)).encode('utf-8')).hexdigest()[:16]
+
+
 def _stale(g, r, key):
     """A cached point is reused only for the address it was made from. Entries from before 2026-11-29 carry no
     address ('a'); those are kept unless a Miami-Dade lead's point lies outside Miami-Dade: the md-name rung
@@ -94,7 +101,7 @@ def main():
             bare[case] = r
             continue
         seen.add(case)                                 # first address wins, so two sources never flip-flop a case
-        key = '%s|%s' % (a['street'], a['zip'])
+        key = _akey(a['street'], a['zip'])
         if case in cache and not _stale(cache[case], r, key):
             continue
         cache.pop(case, None)                          # a stale point is dropped even if the new address misses
