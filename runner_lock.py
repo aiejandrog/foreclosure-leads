@@ -542,7 +542,174 @@ def _spawn(cmd):
         kw['creationflags'] = 0x00000200          # CREATE_NEW_PROCESS_GROUP
     else:
         kw['start_new_session'] = True
+    kw.update(_CHILD_IO)
     return subprocess.Popen(cmd, **kw)
+
+
+_CHILD_IO = {}                             # the runner's stdout/stderr once _release_cmd_log() ran
+
+
+def _release_cmd_log(name='runner-lock.log'):
+    """Let go of the `>> runner-lock.log` that the cmd which started us is holding. None, or a closer.
+
+    WHY (2026-11-30, DealFlow Replies ran nothing from 11-25): run-locked.bat starts this file as
+    `python -u runner_lock.py run ... >> runner-lock.log 2>&1`. cmd opens that file with write
+    access and READ-ONLY sharing and keeps it open until we exit - for the 04:30 refresh, 7-14
+    hours. While any process holds a write handle, every other cmd `>> runner-lock.log` fails, and
+    cmd treats a failed redirection as "skip this command", errorlevel 0. So the 07:45 Replies task
+    (`... & run-locked.bat run-replies-daily.bat`) skipped run-locked's runner_lock line, never
+    started run-replies-daily.bat, and reported success.
+
+    The .bat files cannot change safely (cmd re-reads a running .bat by byte offset, and the refresh
+    pulls while it runs), so the fix is here: close the parent cmd's two handles on the log
+    (DuplicateHandle with DUPLICATE_CLOSE_SOURCE, only after checking each one is the same file our
+    own stdout is, and only when the parent is cmd.exe), close our own, and pass the runner's output
+    through a pipe that a thread appends to the log with an open/write/close per chunk. Nothing then
+    holds the log between writes, so the next runner's `>>` opens. A write that meets another
+    runner's brief hold is kept in memory and retried. cmd later closes handle values that are no
+    longer valid; that is an ignored error, the wrapped exit code still comes back.
+    Anything unexpected leaves the inherited handles exactly as they were (the old behaviour)."""
+    if os.name != 'nt':
+        return None
+    try:
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        H, DW = wintypes.HANDLE, wintypes.DWORD
+        k32.GetStdHandle.restype = H
+        k32.GetCurrentProcess.restype = H
+        k32.OpenProcess.restype = H
+        k32.OpenProcess.argtypes = [DW, wintypes.BOOL, DW]
+        k32.GetFileType.argtypes = [H]
+        k32.CloseHandle.argtypes = [H]
+        k32.DuplicateHandle.argtypes = [H, H, H, ctypes.POINTER(H), DW, wintypes.BOOL, DW]
+        k32.GetFinalPathNameByHandleW.argtypes = [H, wintypes.LPWSTR, DW, DW]
+        k32.QueryFullProcessImageNameW.argtypes = [H, DW, wintypes.LPWSTR, ctypes.POINTER(DW)]
+        k32.GetFileInformationByHandle.argtypes = [H, ctypes.c_void_p]
+
+        class _Info(ctypes.Structure):
+            _fields_ = [('attr', DW), ('t1', wintypes.FILETIME), ('t2', wintypes.FILETIME),
+                        ('t3', wintypes.FILETIME), ('vol', DW), ('sz_hi', DW), ('sz_lo', DW),
+                        ('links', DW), ('idx_hi', DW), ('idx_lo', DW)]
+
+        def file_id(h):
+            i = _Info()
+            return (i.vol, i.idx_hi, i.idx_lo) if k32.GetFileInformationByHandle(h, ctypes.byref(i)) else None
+
+        out = k32.GetStdHandle(-11)
+        err = k32.GetStdHandle(-12)
+        if not out or k32.GetFileType(out) != 1:          # FILE_TYPE_DISK: console and pipe runs keep theirs
+            return None
+        buf = ctypes.create_unicode_buffer(1024)
+        if not k32.GetFinalPathNameByHandleW(out, buf, 1024, 0):
+            return None
+        path = buf.value[4:] if buf.value.startswith('\\\\?\\') else buf.value
+        if os.path.basename(path).lower() != name:
+            return None
+        mine = file_id(out)
+        enc = getattr(sys.stdout, 'encoding', None) or 'utf-8'
+        sys.stdout.flush()
+        sys.stderr.flush()
+        parent = k32.OpenProcess(0x0040 | 0x1000, False, os.getppid())   # DUP_HANDLE | QUERY_LIMITED
+        if not parent or not mine:
+            return None
+        try:
+            n = DW(1024)
+            if not k32.QueryFullProcessImageNameW(parent, 0, buf, ctypes.byref(n)) \
+                    or os.path.basename(buf.value).lower() != 'cmd.exe':
+                return None
+            here = k32.GetCurrentProcess()
+            theirs = []
+            for h in {out, err} - {None, 0}:
+                tmp = H()
+                if not k32.DuplicateHandle(parent, h, here, ctypes.byref(tmp), 0, False, 2):
+                    return None                            # DUPLICATE_SAME_ACCESS
+                same = file_id(tmp) == mine
+                k32.CloseHandle(tmp)
+                if not same:
+                    return None
+                theirs.append(h)
+            rfd, wfd = os.pipe()
+            for h in theirs:                               # DUPLICATE_CLOSE_SOURCE, nothing copied
+                k32.DuplicateHandle(parent, h, None, None, 0, False, 1)
+        finally:
+            k32.CloseHandle(parent)
+        for fd in (1, 2):
+            try:
+                if msvcrt.get_osfhandle(fd) in (out, err):
+                    os.close(fd)
+            except OSError:
+                pass
+    except Exception:
+        return None
+    return _LogRelay(path, rfd, wfd, enc)
+
+
+class _LogRelay:
+    """Bytes from a pipe appended to `path`, with nothing holding the file open between writes."""
+    CAP = 4 << 20                          # past this, while the log stays locked, drop the oldest
+
+    def __init__(self, path, rfd, wfd, enc):
+        import io
+        self.path, self.rfd, self.pending, self.lock = path, rfd, bytearray(), threading.Lock()
+        self.dropped = 0
+        self.done = threading.Event()
+        self.w = io.TextIOWrapper(os.fdopen(wfd, 'wb'), encoding=enc, errors='replace', line_buffering=True)
+        sys.stdout = sys.stderr = self.w
+        _CHILD_IO.update(stdout=wfd, stderr=subprocess.STDOUT)
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        threading.Thread(target=self._tick, daemon=True).start()
+
+    def _read(self):
+        while True:
+            try:
+                data = os.read(self.rfd, 65536)
+            except OSError:
+                data = b''
+            if not data:
+                break
+            with self.lock:
+                self.pending += data
+                if len(self.pending) > self.CAP:
+                    cut = len(self.pending) - self.CAP
+                    del self.pending[:cut]
+                    self.dropped += cut
+            self.flush()
+        self.done.set()
+
+    def _tick(self):
+        while not self.done.wait(2):
+            self.flush()
+
+    def flush(self):
+        with self.lock:
+            if not self.pending:
+                return True
+            data = bytes(self.pending)
+            if self.dropped:
+                data = b'[runner-lock] %d bytes of output dropped while the log was locked\r\n' % self.dropped + data
+            try:
+                with open(self.path, 'ab') as f:
+                    f.write(data)
+            except OSError:
+                return False                   # another runner's cmd `>>` has it for a moment
+            self.pending.clear()
+            self.dropped = 0
+            return True
+
+    def close(self, wait=10.0):
+        try:
+            self.w.flush()
+            self.w.close()                     # our write end; the runner's copy closed when it exited
+        except Exception:
+            pass
+        # A process the runner left behind (refresh_progress watch) can keep the pipe open; do not wait on it.
+        self.done.wait(min(wait, 5.0))
+        end = time.time() + wait
+        while not self.flush() and time.time() < end:
+            time.sleep(0.25)
 
 
 def _wait_child(proc):
@@ -660,7 +827,15 @@ def main(argv):
         return break_lock(a.force)
     if not cmd:
         ap.error('run needs a command after --')
-    return run(a.runner, cmd, ttl=a.ttl or RUN_TTL, every=a.every)
+    # The runner's own scripts read this to know which runner they are under (make_tracker's
+    # refresh-owns-the-repo deferral for run-replies-daily.bat).
+    os.environ['DEALFLOW_LOCK_RUNNER'] = os.path.basename(a.runner)
+    relay = _release_cmd_log()
+    try:
+        return run(a.runner, cmd, ttl=a.ttl or RUN_TTL, every=a.every)
+    finally:
+        if relay:
+            relay.close()
 
 
 if __name__ == '__main__':

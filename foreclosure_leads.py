@@ -2364,7 +2364,29 @@ def stamp_federal_bk(slim):
     return held, degraded
 
 
+def _replies_defers_to_refresh():
+    """'' or why run-replies-daily.bat must not rebuild the board now.
+
+    Until 2026-11-30 the 07:45 Replies task could never run while the refresh did (both sat behind
+    cmd `>> runner-lock.log`, see runner_lock._release_cmd_log). Now it runs inside the 04:30
+    refresh, which takes 7-14 hours, and its rebuild + push would race the refresh's own build,
+    commit and push in the same checkout. quick_publish refuses for the same reason. The scan,
+    opt-out sync and bankruptcy-said steps have already run by this point; only the rebuild waits,
+    and the refresh's own build bakes replies.json. A check that cannot run also defers."""
+    if os.environ.get('DEALFLOW_LOCK_RUNNER', '').lower() != 'run-replies-daily.bat':
+        return ''
+    try:
+        import pipeline_alerts
+        return 'refresh-running' if pipeline_alerts.git_blocked(HERE) == 'refresh-running' else ''
+    except Exception as e:
+        return 'refresh check failed: %s' % (e,)
+
+
 def make_tracker(leads):
+    _why = _replies_defers_to_refresh()
+    if _why:
+        print('PUBLISH DEFERRED (%s) - replies and opt-outs are saved; the refresh build bakes them.' % _why)
+        raise SystemExit(1)
     # merge locally skip-traced phones/emails (never fetched here; produced by skiptrace.py, gitignored)
     st = {}
     if os.path.exists(RESULTS_FILE):
