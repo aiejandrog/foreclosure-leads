@@ -486,25 +486,6 @@ def known_debt_of(row):
         return {'total': 0.0, 'parts': [], 'indicative': False, 'how': ''}
 
 
-def open_lien_extra_of(row, judgment=0.0):
-    """The open recorded association, code and IRS lien dollars the BOARD's net subtracts on top of the
-    mortgage debt, which known_debt_of() leaves out. Never raises.
-
-    Python twin of tracker_template.html recompute(): assess = orhoa, mlien = orcode + orirs, and on an
-    association's own case (ctype starting HOA) whose claim of lien is still inside orhoa (no orhoaown)
-    only the part of orhoa above the judgment counts, because that judgment already is the claim: the
-    double count known_debt_of's docstring guards against. With no judgment (a lis pendens) the whole
-    recorded claim counts: there is no judgment it could be counted twice with. Keep the two in step."""
-    try:
-        r = _d(row)
-        hoa = _n(r.get('orhoa'))
-        if _s(r.get('ctype') or r.get('case_type')).upper().startswith('HOA') and not r.get('orhoaown'):
-            hoa = max(0.0, hoa - _n(judgment))
-        return round(hoa + _n(r.get('orcode')) + _n(r.get('orirs')), 2)
-    except Exception:
-        return 0.0
-
-
 # --------------------------------------------------------------------------------------------
 # (1) TELL #3 — the HOA / association co-defendant
 # --------------------------------------------------------------------------------------------

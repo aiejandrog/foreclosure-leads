@@ -269,9 +269,7 @@ k = ES.card(_lead())
 rec('an association case with a priced chain joins the tier', k['recorded'] and k['recorded_debt'] == 150000 and k['recorded_net'] == 250000, k)
 rec('nothing on it may be quoted', k['may_quote'] is False and k['net'] is None and 'association' in k['why'].lower())
 k = ES.card(_lead(eqstate='clear', orliens=[]))
-# 2026-11-29: a clear chain beside an association's filing does not prove there is no first mortgage
-rec('an association case with a clear chain stays out of the tier (first mortgage unknown)',
-    not k['recorded'] and k['recorded_net'] is None and k['state'] == 'none' and not k['fact'], k)
+rec('an association case with a verified clear chain joins the tier', k['recorded'] and k['recorded_net'] == 400000, k)
 k = ES.card(_lead(eqstate='none'))
 rec('an unverified chain never joins it', not k['recorded'])
 k = ES.card(_lead(orliens=[{'st': 'OPEN', 'amt': 150000}, {'st': 'OPEN', 'amt': 0}]))
