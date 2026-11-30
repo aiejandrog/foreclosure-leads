@@ -3816,7 +3816,7 @@ def build_html(rows, total, enc_payload, built, sig, board_sig, sync_js='', text
                 .replace('__PAYLOAD__', json.dumps(enc_payload)) \
                 .replace('__BUILT__', built) \
                 .replace('__SIG__', sig) \
-                .replace('__BSIG__', board_sig) \
+                .replace('__BSIG__', str(board_sig or '').translate(_SIG_LETTERS)) \
                 .replace('__SHOWN__', str(len(rows))) \
                 .replace('__LOOKUPN__', str(int(lookupn or 0))) \
                 .replace('__TOTAL__', str(total)) \
@@ -3825,7 +3825,7 @@ def build_html(rows, total, enc_payload, built, sig, board_sig, sync_js='', text
                 .replace('__BSIGNER__', '""') \
                 .replace('__SEAT__', json.dumps({'n': seat[0], 'i': seat[1], 'w': str(seat[2] or '')[:18]}
                                                 if seat else None)) \
-                .replace('__TEXTPERSON__', json.dumps(_tp_slim(textperson))) \
+                .replace('__TEXTPERSON__', _tp_json(textperson)) \
                 .replace('__TEXTHOLD__', _text_hold_json()) \
                 .replace('__RELDIAL__', 'true' if _relative_dial_on() else 'false') \
                 .replace('__HISTCOV__', histcov) \
@@ -3837,6 +3837,16 @@ def build_html(rows, total, enc_payload, built, sig, board_sig, sync_js='', text
 # A REAL person hash: 'P' + 10 hex chars (foreclosure_leads._person_keys). Everything else that can
 # appear as a pkey is the singleton fallback 'C' + <case number>.
 _PKEY_HASH_RE = re.compile(r'^P[0-9a-f]{10}$')
+
+
+def _tp_json(tp):
+    """_tp_slim as a JS literal, every digit in a 'P'+10-hex key written as a \\u escape (the same
+    string once parsed). A key whose 10 hex chars are all digits (about 1 in 110) is otherwise a
+    10-digit run outside the payload: the scan refuses it on EVERY build, not 1 in 120, so one texted
+    person would keep both Call Mode pages down until the ledger changed."""
+    return re.sub(r'"P[0-9a-f]{10}"',
+                  lambda m: re.sub(r'\d', lambda d: '\\u%04x' % ord(d.group()), m.group()),
+                  json.dumps(_tp_slim(tp)))
 
 
 def _tp_slim(tp):
@@ -4149,7 +4159,9 @@ def _page_sig(payload):
     It is baked twice outside the ciphertext (__SIG__), and the plaintext scan below refuses any
     10-digit run. Plain hex is all digits in that window about 1 build in 120 (encryption is random),
     which skipped Carlos's page on 11-20 and twice on 11-29 with "2 plaintext 10-digit number(s)".
-    Letters only can never trip the scan; freshCheck reads it with /SIG="([A-Za-z0-9]+)"/."""
+    Letters only can never trip the scan; freshCheck reads it with /SIG="([A-Za-z0-9]+)"/.
+    __BSIG__ (the board's _cov['sig'], same 12-hex shape, baked once) gets the same digit mapping in
+    build_html; nothing reads BSIG back, so no comparison has to map the other side."""
     import hashlib
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()[:12] \
         .translate(_SIG_LETTERS)

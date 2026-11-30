@@ -50,9 +50,14 @@ try:
     rows = call_mode.call_rows(slim, None, None)
     seat = call_mode.CALL_SEATS[-1]
     err = None
+    # Board sig whose plain hex is a 10-digit run (invented), and a texted person whose P-hash is all
+    # digits: both sit outside the payload and each used to trip the scan on its own.
+    BOARD_SIG = '0123456789ab'
+    PKEY = 'P0123456789'
     try:
         call_mode.make_callmode(slim, [('t', 'FAKECODE')], lambda plain, codes: dict(PAYLOAD), '2026-01-01T00:00',
-                                'bsig', seat=seat, subdir=seat[2] or '', rows=rows)
+                                BOARD_SIG, seat=seat, subdir=seat[2] or '', rows=rows,
+                                textperson={PKEY: {'n': 2}, 'C2026-000001': {'n': 1}})
     except call_mode.CallModeError as e:
         err = str(e)
     rec('a payload whose hex sig was 10 digits still builds the seat page', err is None, err)
@@ -60,6 +65,15 @@ try:
     if os.path.exists(dest):
         html = open(dest, encoding='utf-8').read()
         rec('the page carries the letters-only SIG twice', html.count('"%s"' % sig) == 2)
+        m = re.search(r'BSIG="([^"]*)"', html)
+        rec('BSIG is baked digit-free', bool(m) and not re.search(r'\d', m.group(1)), m and m.group(1))
+        rec('BSIG is the board sig through the same mapping as SIG',
+            bool(m) and m.group(1) == BOARD_SIG.translate(call_mode._SIG_LETTERS))
+        m = re.search(r'var TEXTPERSON=(\{[^;]*\});', html)
+        rec('TEXTPERSON parses back to the real P-hash key (and drops the case key)',
+            bool(m) and json.loads(m.group(1)) == {PKEY: 2}, m and len(m.group(1)))
+        rec('no 10-digit run anywhere outside the payload',
+            not DIGITS10.search(html.replace(json.dumps(PAYLOAD), '')))
 finally:
     call_mode.HERE = _real_here
     shutil.rmtree(_tmp, ignore_errors=True)
