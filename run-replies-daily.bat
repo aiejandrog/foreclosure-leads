@@ -67,7 +67,7 @@ REM Bake the fresh replies into the board and publish. Rebuild-only (no scrape) 
 REM the same command the memory file records for time-critical rebuilds, ~2 min total.
 python -u -c "import json, foreclosure_leads as F; F.make_tracker(json.load(open('leads_final.json',encoding='utf-8')))" >> "%LOG%" 2>&1
 if errorlevel 1 (
-  echo REBUILD FAILED - board not published, replies still on disk only >> "%LOG%"
+  echo NOT REBUILT - deferred to the refresh or failed, see the line above; board not published, replies still on disk >> "%LOG%"
   goto :end
 )
 REM ===================== GATE BEFORE PUBLISH (added 2026-09-17) =====================
