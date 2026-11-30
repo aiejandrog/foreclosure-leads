@@ -579,6 +579,8 @@ try:
         _prog(updated=_now - 60, ended=_now)
         rec('a run that has ended never blocks', PA._progress_alive() is False)
         os.remove(_pf)
+        rec('no progress file, stale flag present: not alive', PA._progress_alive() is False
+            and PA.git_blocked(flag_root) == '')
         os.remove(_RP.FLAG)
         rec('no progress file and no flag: not alive', PA._progress_alive() is False)
         open(_RP.FLAG, 'w').write('x'); os.utime(_RP.FLAG, (_st, _st))

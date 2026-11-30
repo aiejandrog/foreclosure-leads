@@ -1535,7 +1535,8 @@ def _progress_alive(now=None):
     try:
         import refresh_progress as RP
         v = RP.view(now=now)
-        return bool(v.get('running')) and not v.get('stalled')
+        # state 'none' (no readable progress file) carries running=bool(flag) and no 'stalled': not proof of life.
+        return v.get('state') == 'running' and bool(v.get('running')) and v.get('stalled') is False
     except Exception:
         return False
 
