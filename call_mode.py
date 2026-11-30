@@ -1831,6 +1831,7 @@ def extract_text_js(tracker_src):
     return block
 
 
+_CO_SORT_RE = re.compile(r'\b(LLC|L\.L\.C|INC|CORP|CORPORATION|ASSOC|ASSOCIATION|ASSN|BANK|COMPANY|HOLDINGS|LTD|PROPERTIES|INVESTMENTS?|VENTURES|GROUP|ENTERPRISES?|CONDOMINIUM|HOA)\b', re.I)
 _COMPANY_RE = re.compile(r'\b(LLC|INC|CORP|TRUST|ASSOC|ASSN|BANK|COMPANY|HOLDINGS|LP|LTD|EST)\b', re.I)
 
 
@@ -3520,6 +3521,11 @@ def coverage_rows(slim, dial_cases, optouts=None, deads=None):
         }
         if oo:
             row['oo'] = 1
+        # Company owner (2026-11-30 audit: 1,151 of 3,674 Find a number rows): a Whitepages person
+        # search cannot resolve an LLC, so Find a number sorts these after the people in each group.
+        # TRUST / EST stay people (a trustee or an heir is findable). Order only, nothing hidden.
+        if _CO_SORT_RE.search(_on or _o or ''):
+            row['co'] = 1
         for k in ('sibclaimed', 'saleBkAct', 'lpDismissed', 'client'):
             if d.get(k):
                 row[k] = 1
@@ -7546,6 +7552,8 @@ function lkSorted(){
   _WQSET = null;
   return (LKVACANT ? lkVacantRows() : LKSKIPPED ? lkSkippedRows() : lkRows()).map(function(r, ix){ return {r:r, ix:ix, g:_lkGroup(r)}; }).sort(function(a, b){
     if(a.g !== b.g) return a.g - b.g;
+    /* company owners after the people in the same group (Whitepages finds people, not LLCs); worker picks keep their order */
+    if(a.g !== 0 && !a.r.co !== !b.r.co) return a.r.co ? 1 : -1;
     /* worker picks keep the worker panel's order: soonest sale, then newest filing */
     if(a.g === 0){ var da = (typeof a.r.d === 'number' && a.r.d >= 0) ? a.r.d : 99999,
                          db = (typeof b.r.d === 'number' && b.r.d >= 0) ? b.r.d : 99999;
