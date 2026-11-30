@@ -4140,6 +4140,21 @@ def seat_rows(rows, n, i):
     return [r for r in rows if (r.get('sb', 0) % n) == i]
 
 
+_SIG_LETTERS = str.maketrans('0123456789', 'ghijklmnop')
+
+
+def _page_sig(payload):
+    """Build signature: 12 hex chars of the payload hash with the digits mapped to g-p.
+
+    It is baked twice outside the ciphertext (__SIG__), and the plaintext scan below refuses any
+    10-digit run. Plain hex is all digits in that window about 1 build in 120 (encryption is random),
+    which skipped Carlos's page on 11-20 and twice on 11-29 with "2 plaintext 10-digit number(s)".
+    Letters only can never trip the scan; freshCheck reads it with /SIG="([A-Za-z0-9]+)"/."""
+    import hashlib
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()[:12] \
+        .translate(_SIG_LETTERS)
+
+
 def make_callmode(slim, codes, encrypt, built, board_sig, optouts=None, deads=None, guard=None,
                   textperson=None, seat=None, subdir='', rows=None, audit=None, lookup=None,
                   ledger=None):
@@ -4266,8 +4281,7 @@ def make_callmode(slim, codes, encrypt, built, board_sig, optouts=None, deads=No
              ('; %d coverage row(s) carry a ledger opt-out and ship with no number at all'
               % _cov_sup) if _cov_sup else ''))
     payload = encrypt(_plain, codes)
-    import hashlib
-    sig = hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()[:12]
+    sig = _page_sig(payload)
     _assert_page_provides(_PAGE)
     # Read the board template ONCE and hand the same text to both consumers. The outcome-vocabulary
     # guard runs BEFORE the extraction so a divergence is reported as a divergence, rather than
