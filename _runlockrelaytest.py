@@ -142,5 +142,29 @@ finally:
     pipeline_alerts.git_blocked = real
     os.environ.pop('DEALFLOW_LOCK_RUNNER', None)
 
+# ---- while a refresh owns the checkout only the refresh and replies may start ----
+import runner_lock as RLK
+try:
+    pipeline_alerts.git_blocked = lambda repo, now=None: 'refresh-running'
+    rec('run-phones.bat is refused during a refresh', RLK.refresh_owns_repo('run-phones.bat') == 'refresh-running')
+    rec('run-leads.bat is refused during a refresh', RLK.refresh_owns_repo('C:\\x\\run-leads.bat') == 'refresh-running')
+    rec('run-replies-daily.bat may start during a refresh', RLK.refresh_owns_repo('run-replies-daily.bat') == '')
+    rec('refresh-dealflow.bat may start', RLK.refresh_owns_repo('refresh-dealflow.bat') == '')
+    rec('run() refuses a blocked runner with NOT_ACQUIRED and spawns nothing',
+        RLK.run('run-phones.bat', ['cmd', '/c', 'exit 0']) == RLK.NOT_ACQUIRED)
+    pipeline_alerts.git_blocked = lambda repo, now=None: ''
+    rec('no refresh: run-phones.bat may start', RLK.refresh_owns_repo('run-phones.bat') == '')
+
+    def boom2(repo, now=None):
+        raise OSError('x')
+    pipeline_alerts.git_blocked = boom2
+    _tmp = tempfile.mkdtemp()
+    rec('a throwing check with no flag does not block', RLK.refresh_owns_repo('run-phones.bat', _tmp) == '')
+    open(os.path.join(_tmp, 'refresh-running.flag'), 'w').write('x')
+    rec('a throwing check with the flag present refuses (fail closed)',
+        RLK.refresh_owns_repo('run-phones.bat', _tmp).startswith('refresh check failed'))
+finally:
+    pipeline_alerts.git_blocked = real
+
 print('\n==== %d/%d run-locked relay checks passed ====' % (len(ok), len(ok) + len(bad)))
 sys.exit(1 if bad else 0)

@@ -720,9 +720,32 @@ def _wait_child(proc):
         return 130
 
 
+REFRESH_COEXIST = ('refresh-dealflow.bat', 'run-replies-daily.bat')
+
+
+def refresh_owns_repo(runner, repo=HERE):
+    """A reason this runner must not start, or ''. While a refresh owns the checkout only the refresh and the
+    replies scan (whose rebuild defers itself) may run: run-leads / run-phones would scrape, spend and publish
+    over it. Until 2026-11-30 cmd's write hold on runner-lock.log kept them out by accident; that hold is now
+    released, so this is the rule on purpose. A check that throws while the flag exists refuses (fail closed)."""
+    if os.path.basename(str(runner)).lower() in REFRESH_COEXIST:
+        return ''
+    try:
+        import pipeline_alerts
+        return 'refresh-running' if pipeline_alerts.git_blocked(repo) == 'refresh-running' else ''
+    except Exception as e:
+        return ('refresh check failed (%s)' % type(e).__name__
+                if os.path.exists(os.path.join(repo, 'refresh-running.flag')) else '')
+
+
 def run(runner, cmd, ttl=RUN_TTL, every=RUN_RENEW, poll=5.0):
     # Wake often enough to renew on time and to notice a lapsed lease well inside it.
     poll = max(0.2, min(poll, every, ttl / 4.0))
+    why = refresh_owns_repo(runner)
+    if why:
+        _say('NOT ACQUIRED - %s: a refresh owns this checkout, so %s did not start. Run it again after the '
+             'refresh finishes.' % (why, runner))
+        return NOT_ACQUIRED
     mode = lock_mode()
     if mode == 'bad':
         _say('NOT ACQUIRED - DEALFLOW_RUNNER_LOCK=%r is not a value this file understands. '
