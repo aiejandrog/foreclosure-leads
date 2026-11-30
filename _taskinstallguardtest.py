@@ -35,6 +35,15 @@ def task_name(xml):
 names = {f: task_name(x) for f, x in tpls.items()}
 rec('every template names its task in <URI>', all(names.values()), names)
 
+print('\n-- every template is tracked-safe (2026-11-29: one per live task) --')
+for f, x in tpls.items():
+    rec('%s: no SID, user path or machine name' % f,
+        not re.search(r'S-1-5-|[A-Za-z]:\\Users\\|LAPTOP-|DESKTOP-', x))
+    rec('%s: only __REPO__/__PROFILE__/__USER__ placeholders' % f,
+        set(re.findall(r'__([A-Z]+)__', x)) <= {'REPO', 'PROFILE', 'USER'})
+rec('task names are unique across templates', len(set(names.values())) == len(names))
+rec('the retired duplicate refresh has no template', 'DEALFLOW Daily Scrape' not in names.values())
+
 print('\n-- the XML declaration is dropped before Register-ScheduledTask --')
 m = re.search(r"\$body = \$body -replace '(\^[^']*<\\\?xml[^']*)', ''", ps1)
 rec('the installer strips the <?xml ...?> declaration', bool(m))

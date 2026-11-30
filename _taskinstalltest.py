@@ -87,7 +87,11 @@ rec('trigger is daily', daily == '1', daily)
 # on 2026-09-22 and Phones to 09:30 (both confirmed on the laptop), which left cadence fifteen
 # minutes behind a job that also rebuilds and publishes the board. cadence has no ledger-staleness
 # gate of its own, so a stale read is a send to someone who said stop this morning.
-REPLIES_AT = 8 * 60 + 45          # DealFlow Replies, confirmed on the laptop 2026-09-22
+# Since 2026-11-29 the Replies trigger is tracked (task-templates/DealFlow_Replies.xml, generated from
+# the live task), so the gap is read from it and the suite now catches Replies moving later too.
+_rep = ET.fromstring(re.sub(r'^<\?xml[^>]*\?>', '', (read('desktop-setup/task-templates/DealFlow_Replies.xml') or b'').decode('utf-8')).strip())
+_rs = _rep.findtext('t:Triggers/t:CalendarTrigger/t:StartBoundary', '', NS).split('T')[1]
+REPLIES_AT = int(_rs[:2]) * 60 + int(_rs[3:5])
 MIN_GAP_MIN = 60                  # Replies rebuilds and publishes; 15 minutes was not slack
 _h, _m = (int(x) for x in start.split('T')[1].split(':')[:2])
 rec('fires at least %d min after the %02d:%02d reply bake' % (MIN_GAP_MIN, REPLIES_AT // 60, REPLIES_AT % 60),
@@ -132,7 +136,13 @@ else:
     ps1 = raw_ps1.decode('utf-8')
     rec('the installer reads task-templates/', "'task-templates'" in ps1)
     rec('it still reads the gitignored exports in tasks/', "'tasks'" in ps1)
-    rec('an export of the same task wins over a template', '$exported -notcontains $_.Name' in ps1)
+    rec('a template of the same task wins over an export', '$templated -notcontains $_.Name' in ps1,
+        'the 2026-08 exports would roll live tasks back')
+    rec('a $RETIRED name is never registered', "$RETIRED = @('DEALFLOW Daily Scrape')" in ps1 and '$RETIRED -notcontains $_.Name' in ps1)
+    rec('a definition with <Settings><Enabled>false stays disabled under a bare -Enable',
+        '$arm = $Enable -and (-not $src.DefinedOff -or ($Only -and $srcs.Count -eq 1))' in ps1)
+    S_on = (root.find('t:Settings', NS).findtext('t:Enabled', '', NS))
+    rec('the Cadence template is defined disabled (not live anywhere)', S_on == 'false', S_on)
     for ph in ('__REPO__', '__PROFILE__', '__USER__'):
         rec('it substitutes %s' % ph, ".Replace('%s'" % ph in ps1)
     rec('it refuses a leftover placeholder', "__(REPO|PROFILE|USER)__" in ps1,

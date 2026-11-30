@@ -30,6 +30,17 @@
     `__PROFILE__` and `__USER__` placeholders, tracked, substituted here at install time. An export
     in `tasks/` with the same task name still wins — it carries hardening won on a live box.
 
+    TEMPLATES WIN, RETIRED IS SKIPPED, DISABLED STAYS DISABLED (2026-11-29). The tasks/ exports were
+    taken in 2026-08. Thirteen tasks were live by 2026-11-29; the exports covered ten of them, and the
+    Refresh / Replies / Phones exports pre-dated the net_ready + run-locked wrappers and the current
+    times, while `DEALFLOW Daily Scrape` (the retired double-biller) was still in tasks/. So a bare
+    -Enable would have re-armed it, rolled those three back, and missed three live tasks.
+      * task-templates/ now holds one template per live task, generated from the live laptop, and a
+        template beats an export of the same task name.
+      * $RETIRED names are never registered, whatever directory they come from.
+      * A definition whose <Settings><Enabled> is false (DEALFLOW Phones, DealFlow Cadence) is
+        registered disabled even under -Enable; only -Only <its name> -Enable arms it.
+
     -Only <pattern> scopes every mode to the tasks whose name matches, which is how you add or arm
     ONE task on a machine whose other tasks are already live and must not be re-registered:
 
@@ -58,6 +69,10 @@ function Test-OnlyMatch([string]$name, [string]$pattern) {
     if (-not $pattern) { return $true }
     return ($name -like "*$pattern*") -or ((Get-TaskKey $name) -like "*$(Get-TaskKey $pattern)*")
 }
+
+# Never registered again. DEALFLOW Daily Scrape is the 2026-07 duplicate refresh (the old
+# double-biller, see BATCHDATA-EXIT.md); its export still sits in tasks/ on the laptop.
+$RETIRED = @('DEALFLOW Daily Scrape')
 
 $OLD_REPO = 'C:\Users\olqbb\projects\foreclosure-leads'
 $OLD_PROFILE = 'C:\Users\olqbb'
@@ -97,7 +112,9 @@ Write-Host "action : $(if ($Enable) { 'register + ENABLE' } else { 'register (le
 $warn = @()
 foreach ($p in @('refresh-dealflow.bat', 'run-phones-nightly.bat', 'run-replies-daily.bat',
                  'run-analyst-weekly.bat', 'sheets_crm.py', 'send_server.py',
-                 'cadence-daily.bat', 'cadence.py')) {
+                 'cadence-daily.bat', 'cadence.py', 'run-locked.bat', 'net_ready.py',
+                 'run-optout-sync.bat', 'run-daily-routes.bat', 'run-complaints.bat',
+                 'run-pb-catchup.bat', 'run-sibling-check.bat', 'pipeline_alerts.py')) {
     if (-not (Test-Path (Join-Path $RepoPath $p))) { $warn += "missing in repo: $p" }
 }
 if (-not (Test-Path 'C:\Program Files\Python311\pythonw.exe')) {
@@ -117,11 +134,10 @@ foreach ($k in @('gmail.key', 'bsg_gmail.key', 'optouts.json', 'mail_sent.json')
 
 # ---- register ----
 # Two sources, in priority order.
-#   tasks/          gitignored Windows exports, UTF-16 — they carry hardening won on a live box.
-#   task-templates/ tracked, UTF-8, SID-free, placeholder paths — the only kind that can live in git.
-# An export wins over a template of the same task name; a template fills what no export covers.
-# Before 2026-09-18 only the first existed, which is why `DealFlow Cadence` could never be armed by
-# this script: there was nowhere in the repo to keep a task definition.
+#   task-templates/ tracked, UTF-8, SID-free, placeholder paths, generated from the live tasks.
+#   tasks/          gitignored Windows exports, UTF-16 — taken 2026-08, kept only as a fallback.
+# A template wins over an export of the same task name (reversed 2026-11-29: the exports had gone
+# stale and would have rolled live tasks back); an export fills what no template covers.
 $xmlDir = Join-Path $PSScriptRoot 'tasks'
 $tplDir = Join-Path $PSScriptRoot 'task-templates'
 $srcs = @()
@@ -132,20 +148,20 @@ foreach ($f in @(Get-ChildItem -Path $tplDir -Filter *.xml -ErrorAction Silently
     $srcs += [pscustomobject]@{ File = $f; Raw = (Get-Content -Path $f.FullName -Raw -Encoding UTF8); Kind = 'template' }
 }
 if (-not $srcs) { throw "No task XMLs in '$xmlDir' and no templates in '$tplDir'." }
-if (-not @($srcs | Where-Object { $_.Kind -eq 'export' })) {
-    # Before task-templates/ existed this case was a throw, and a throw is what made it obvious.
-    # Now it installs cleanly and under-installs silently, which on a machine being set up from
-    # scratch means one task where eight were expected. Say so.
-    $warn += "no exports in '$xmlDir' — only the tracked template(s) will be installed. The other tasks travel in the transfer bundle; unzip it here to get the full set."
-}
 
-# resolve each source's real task name now, so the export-beats-template rule can be applied by name
+# resolve each source's real task name now, so the template-beats-export rule can be applied by name
 foreach ($s in $srcs) {
     $s | Add-Member -NotePropertyName Name -NotePropertyValue $(
         if ($s.Raw -match '<URI>\\?([^<]+)</URI>') { $matches[1] } else { $s.File.BaseName -replace '_', ' ' })
+    # <Settings><Enabled>false</Enabled> = defined disabled (the trigger's own <Enabled> sits outside <Settings>)
+    $s | Add-Member -NotePropertyName DefinedOff -NotePropertyValue ($s.Raw -match '(?s)<Settings>(?:(?!</Settings>).)*<Enabled>false</Enabled>')
 }
-$exported = @($srcs | Where-Object { $_.Kind -eq 'export' } | ForEach-Object { $_.Name })
-$srcs = @($srcs | Where-Object { $_.Kind -eq 'export' -or $exported -notcontains $_.Name })
+foreach ($s in @($srcs | Where-Object { $RETIRED -contains $_.Name })) {
+    Write-Host ("  {0,-28} {1,-22} [{2}]" -f $s.Name, 'SKIPPED (retired)', $s.Kind)
+}
+$srcs = @($srcs | Where-Object { $RETIRED -notcontains $_.Name })
+$templated = @($srcs | Where-Object { $_.Kind -eq 'template' } | ForEach-Object { $_.Name })
+$srcs = @($srcs | Where-Object { $_.Kind -eq 'template' -or $templated -notcontains $_.Name })
 
 if ($Only) {
     $all = @($srcs | ForEach-Object { $_.Name })
@@ -160,6 +176,8 @@ foreach ($src in $srcs) {
     $f = $src.File
     $name = $src.Name
     $raw = $src.Raw
+    # A definition that is disabled on purpose is armed only when -Only scoped the run to it alone.
+    $arm = $Enable -and (-not $src.DefinedOff -or ($Only -and $srcs.Count -eq 1))
 
     # Templates carry placeholders; exports carry the laptop's literal paths. Doing both
     # substitutions on both kinds is harmless and means a template can be promoted to an export
@@ -188,17 +206,17 @@ foreach ($src in $srcs) {
             Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
             # -User rewrites the principal, so the laptop's SID never follows the task across machines
             Register-ScheduledTask -TaskName $name -Xml $body -User $Me -Force -ErrorAction Stop | Out-Null
-            if ($Enable) { Enable-ScheduledTask -TaskName $name -ErrorAction Stop | Out-Null }
+            if ($arm) { Enable-ScheduledTask -TaskName $name -ErrorAction Stop | Out-Null }
             else { Disable-ScheduledTask -TaskName $name -ErrorAction Stop | Out-Null }
             $state = (Get-ScheduledTask -TaskName $name -ErrorAction Stop).State
-            if ($Enable -and "$state" -eq 'Disabled') { throw "registered, but its state is still Disabled" }
-            if (-not $Enable -and "$state" -ne 'Disabled') { throw "registered, but its state is $state, not Disabled" }
+            if ($arm -and "$state" -eq 'Disabled') { throw "registered, but its state is still Disabled" }
+            if (-not $arm -and "$state" -ne 'Disabled') { throw "registered, but its state is $state, not Disabled" }
         } catch {
             $failed += $name
             Write-Host ("  {0,-28} {1,-22} [{2}]  {3}" -f $name, 'FAILED', $src.Kind, $_.Exception.Message) -ForegroundColor Red
             continue
         }
-        Write-Host ("  {0,-28} {1,-22} [{2}]" -f $name, $(if ($Enable) { 'ENABLED' } else { 'registered (disabled)' }), $src.Kind)
+        Write-Host ("  {0,-28} {1,-22} [{2}]" -f $name, $(if ($arm) { 'ENABLED' } elseif ($Enable) { 'kept DISABLED (defined off)' } else { 'registered (disabled)' }), $src.Kind)
         $done++
     }
 }
@@ -232,7 +250,7 @@ if (-not $Enable) {
 } else {
     Write-Host "`nARMED. Confirm the laptop's tasks are disabled — two runners will fork the call log"
     Write-Host "and fight over the published board."
-    Write-Host "`nOne task is NOT in this set on a machine where it was hand-registered before"
-    Write-Host "2026-09-18 — audit what is actually live by enumerating, never from this list:"
+    Write-Host "`nTasks defined disabled (Phones, Cadence) were left DISABLED; arm one with -Only <name> -Enable."
+    Write-Host "Audit what is actually live by enumerating, never from this list:"
     Write-Host "    pwsh -c \"Get-ScheduledTask | ? TaskName -like '*ealFlow*' | ft TaskName,State\""
 }

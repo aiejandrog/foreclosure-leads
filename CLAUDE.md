@@ -569,12 +569,25 @@ adapter. Test: `python _lpstatusbrowardtest.py`.
 Register/enable/disable only via `pwsh .\desktop-setup\install-tasks.ps1` — **`pwsh`, not
 `powershell`** (the file is BOM-less UTF-8; 5.1 misparses the em-dashes in the header).
 
-**Nine tasks, from two directories.** `desktop-setup/tasks/` holds Windows exports and is
-**gitignored** — an export embeds the exporting machine's principal SID and user paths, so those
-travel in the transfer bundle. `desktop-setup/task-templates/` is the **tracked** half: SID-free XML
-with `__REPO__` / `__PROFILE__` / `__USER__` placeholders the installer substitutes at install time.
-An export wins over a template of the same task name. **A new task goes in `task-templates/`** — put
-one in `tasks/` and it exists only on the box that made it.
+**Thirteen live tasks (enumerated on the laptop 2026-11-29), fourteen definitions.** Live: DEALFLOW
+Refresh 04:30 (net_ready + run-locked), DealFlow Opt-out Sync 07:15, DealFlow Replies 07:45 (net_ready
++ run-locked), DealflowSendServerDaily 07:45 every 30 min, DEALFLOW Morning Worker 08:00, DealFlow
+Sheets CRM 08:05 every 3 h, DealFlow Weekly Analyst Sun 06:30, DealFlow Daily Routes Mon-Sat 05:30,
+DealFlow PB LP Catchup every 2 h from 06:00, DealFlow Complaint Reader 19:30, DEALFLOW Evening
+Readiness 21:00, DealFlow Sibling Check 03:45, and DEALFLOW Phones (registered, **Disabled**). The
+fourteenth definition is DealFlow Cadence, which is not registered anywhere. Times drift; the
+enumeration command below is the truth, this list is not.
+
+`desktop-setup/task-templates/` is the **tracked** source: one SID-free template per live task,
+generated from the live laptop, with `__REPO__` / `__PROFILE__` / `__USER__` placeholders the
+installer substitutes. `desktop-setup/tasks/` holds 2026-08 Windows exports and is **gitignored**
+(an export embeds the machine's SID and user paths). **Since 2026-11-29 a template wins over an export
+of the same task name** — the exports would have rolled Refresh / Replies / Phones back to old times
+without their net_ready + run-locked wrappers. `$RETIRED` in `install-tasks.ps1` (`DEALFLOW Daily
+Scrape`, the old duplicate refresh) is never registered. A definition whose `<Settings><Enabled>` is
+false (Phones, Cadence) stays disabled under a bare `-Enable`; only `-Only <name> -Enable` arms it.
+**A new task goes in `task-templates/`, generated from the live one** — put one only in `tasks/` and it
+exists only on the box that made it. Change a live task and its template together.
 
 That split exists because of `DealFlow Cadence`. It is the only **unattended** outreach sender in
 the project (10:00 daily, `cadence.py` over SMTP, real email to homeowners) and for three weeks it

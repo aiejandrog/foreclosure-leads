@@ -125,7 +125,9 @@ rec('template parses as task XML', ET.fromstring(TPL) is not None)
 root = ET.fromstring(TPL)
 rec('no principal SID in the template', 'S-1-5-' not in TPL)
 rec('no literal user path', not re.search(r'[A-Za-z]:\\\\?Users\\\\?', TPL))
-rec('no literal drive path at all', not re.search(r'\b[A-Za-z]:\\', TPL.replace('__REPO__', '')))
+# the live action (2026-11-29) runs C:\Windows\System32\cmd.exe, a system path every box shares
+rec('no literal drive path beyond the system cmd.exe',
+    not re.search(r'\b[A-Za-z]:\\', TPL.replace('__REPO__', '').replace('C:\\Windows\\System32\\cmd.exe', '')))
 rec('it uses the installer placeholders', '__REPO__' in TPL and '__USER__' in TPL)
 rec('desktop-setup/task-templates/ is not gitignored',
     GI is not None and 'desktop-setup/task-templates' not in GI)
@@ -161,15 +163,16 @@ rec('it retries a failed run', rst_i is not None and rst_c is not None,
     'rc=3 - the network was not up in one four-minute window - should not cost the day')
 
 trig = root.find('.//t:Triggers/t:CalendarTrigger/t:StartBoundary', NS)
-rec('the trigger is 05:30 daily',
-    trig is not None and trig.text.endswith('T05:30:00')
+rec('the trigger is 04:30 daily (the live time since 2026-11)',
+    trig is not None and 'T04:30:00' in trig.text
     and root.find('.//t:ScheduleByDay/t:DaysInterval', NS) is not None,
     trig.text if trig is not None else 'no trigger')
 cmd = root.find('.//t:Actions/t:Exec/t:Command', NS)
 args = root.find('.//t:Actions/t:Exec/t:Arguments', NS)
 rec('it runs refresh-dealflow.bat under run-locked.bat',
-    cmd is not None and cmd.text.endswith('run-locked.bat')
-    and args is not None and args.text == 'refresh-dealflow.bat',
+    cmd is not None and cmd.text.lower().endswith('cmd.exe')
+    and args is not None and args.text.startswith('/c "python -u net_ready.py')
+    and args.text.endswith('& run-locked.bat refresh-dealflow.bat"'),
     '%s %s' % (cmd.text if cmd is not None else 'no command',
                args.text if args is not None else 'no arguments'))
 

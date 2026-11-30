@@ -8,8 +8,13 @@
   and never in git. That is correct, and it is also exactly why "DealFlow Cadence" was never in the
   installer's set: there was nowhere in the repo to put a task. This directory is that place.
   install-tasks.ps1 reads templates from here, substitutes the three placeholders below against the
-  machine it is running on, and registers them alongside anything found in tasks/. An export in
-  tasks/ with the same task name always wins - it carries hardening won on a live box.
+  machine it is running on, and registers them alongside anything found in tasks/. Since 2026-11-29
+  a template beats an export of the same task name (the exports went stale).
+
+  REGISTERED DISABLED EVEN UNDER A BARE -Enable (2026-11-29). Cadence is not live on any machine
+  (MACHINE-HANDOFF.md section 4), so the Settings <Enabled> below is false and install-tasks.ps1
+  keeps such a task disabled unless it is named: `install-tasks.ps1 -Only Cadence -Enable` still arms
+  it. A full-set -Enable must never be the first registration of a real sending path.
 
   Placeholders, substituted by install-tasks.ps1:
       __REPO__     the resolved checkout on this machine
@@ -79,7 +84,7 @@
       <RestartOnIdle>false</RestartOnIdle>
     </IdleSettings>
     <AllowStartOnDemand>true</AllowStartOnDemand>
-    <Enabled>true</Enabled>
+    <Enabled>false</Enabled>
     <Hidden>false</Hidden>
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>true</WakeToRun>
