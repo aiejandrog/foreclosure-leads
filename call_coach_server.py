@@ -941,6 +941,7 @@ def fact_check(line, days=None, lane="", eq="", convo=""):
             r"\b(?:before (?:the|that|your) (?:sale|auction)(?: date)?|(?:the|that|your) (?:sale|auction)(?: date)? (?:is|comes|was|gets?) "
             r"(?:set|scheduled|coming|next|in|on|this|still|soon|close)|(?:sale|auction) date (?:is|comes)|still comes in"
             r"|(?:the|that|your) (?:sale|auction) (?:will|is going to|still) (?:happen|go|come)|(?:after|when|once) (?:the|that|your) (?:sale|auction)"
+            r"|(?:the|that|your) (?:sale|auction)(?: date)? coming|(?:sale|auction) date (?:is )?set on"
             r"|a (?:week|month|few days) (?:out|before|away))\b", _stmt, re.I) \
             and not re.search(r"\b(?:sale|auction|date)\b", said):
         return "sale_date", ("it mentions a sale date or an auction, but no sale date is known for this call and the "
@@ -954,6 +955,9 @@ def fact_check(line, days=None, lane="", eq="", convo=""):
                 claim = 30 if "month" in m.group(0).lower() else 7
             else:
                 claim = _TIMING_N.get((n or "a").lower(), 1) * {"day": 1, "week": 7, "month": 30}[unit.lower()]
+            # sale_in_words' own 'more than two months out' is a lower bound: true whenever days >= claim.
+            if re.search(r"\bmore than\s*$", _stmt[:m.start()], re.I) and int(days) >= claim:
+                continue
             lo, hi = sorted((max(claim, 1), max(int(days), 1)))
             if hi >= 2 * lo and hi - lo >= 5 and not re.search(r"\b(?:" + (unit or "week|month").lower() + ")", said):
                 return "sale_timing", ("it says the sale is %s off, but it is set %s. Use those words or leave "
@@ -1082,7 +1086,10 @@ def sale_in_words(days):
 
 # What a real stop request sounds like, and what folding sounds like.
 _AI_STOP = re.compile(r"stop calling|quit calling|do ?n[o'\u2019]?t (ever )?call|never call|take me off|remove (me|my)|"
-                      r"off (your|the|that) list|do not contact|no me llame|no llame|quiteme de", re.I)
+                      r"off (your|the|that) list|do not contact|no me llame|no llame|quiteme de|"
+                      r"deje de llamar|no me vuelva a llamar|no (me|nos) (llame|llamen|contacte|moleste)|"
+                      r"no quiero que me llam|b[oó]rre(me|nos) de|s[aá]q[uú]e(me|nos) de (la|su) lista|"
+                      r"\b(pare|basta|no m[aá]s)\b", re.I)
 _AI_FOLD = re.compile(r"leave you be|let you go|leave it there|leave you alone|take you off|off (the|my|our) list|"
                       r"take care(?! of)|good ?bye|have a (good|great|nice)|won[\u2019']?t (call|bother)|"
                       r"not (going to|gonna) (call|bother)|i[\u2019']?ll let you|"

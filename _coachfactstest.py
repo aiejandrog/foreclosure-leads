@@ -112,5 +112,38 @@ rec('an availability claim is swapped too',
 rec('a time the homeowner gave is left alone',
     S.repair_time("Perfect, three o'clock it is. Save my number.", "call me at 3 pm") == "Perfect, three o'clock it is. Save my number.")
 rec('a clean line is left alone', S.repair_time("Makes sense. Later today or first thing tomorrow?") == "Makes sense. Later today or first thing tomorrow?")
+
+# R1-1: the coach's own sale_in_words() wording must pass the sale_timing rule at every distance.
+_bad = [d for d in range(0, 201)
+        if S.fact_check('The sale is %s, so there is time to look at options.' % S.sale_in_words(d), d, 'fc')[0]]
+rec("sale_in_words(d) wording passes fact_check for d in 0..200", not _bad, _bad[:10])
+rec("'more than two months out' on a sale 20 days away is still wrong",
+    S.fact_check('The sale is more than two months out.', 20, 'fc')[0] == 'sale_timing')
+
+# R2-2: the 'handled' reframe and the opener must not tell a no-sale lead that a sale is coming.
+rec("'With the sale coming' on a filing lane is a sale_date claim",
+    S.fact_check("With the sale coming, under control means it's in writing.", None, 'filing')[0] == 'sale_date')
+rec("'there's a sale date set on your place' with no sale is a sale_date claim",
+    S.fact_check("I'm calling because there's a sale date set on your place.", None, '')[0] == 'sale_date')
+rec("'With the sale coming' is fine when a sale is known",
+    S.fact_check("With the sale coming, under control means it's in writing.", 30, 'fc')[0] == '')
+
+# R2-1: a Spanish do-not-call request is a stop, so the coach's Spanish goodbye is not re-asked.
+for _q in ('deje de llamarme', 'no me vuelva a llamar', 'no quiero que me llamen mas', 'borreme de su lista',
+           'no me contacte', 'pare de llamar', 'basta', 'no más, gracias', 'sáqueme de su lista'):
+    rec('Spanish stop recognized: ' + _q, bool(S._AI_STOP.search(_q)))
+rec("'no hay problema' is not a stop", not S._AI_STOP.search('no hay problema, llámeme mañana'))
+_calls = []
+_ok, _okey = S._ai_post, S.venice_key
+S.venice_key = lambda: 'test'
+S._ai_post = lambda *a, **k: (_calls.append(1) or
+                              "STEP: close\nTYPE: stop\nHEARD: deje de llamarme\nSAY: Entendido. Lo dejo tranquilo, no lo vuelvo a llamar.")
+try:
+    _r = S.ai_line([{'spk': 'them', 'text': 'Deje de llamarme, por favor.'}], lang='es', stat={})
+except Exception as _e:
+    _r = {'err': str(_e)}
+S._ai_post, S.venice_key = _ok, _okey
+rec("'deje de llamarme' + 'Lo dejo tranquilo' is shown as a stop, not re-asked",
+    len(_calls) == 1 and _r.get('type') == 'stop' and 'tranquilo' in _r.get('line', ''), (_calls, _r))
 print('\n%d failure(s)' % len(FAILS) if FAILS else '\nall passed')
 sys.exit(1 if FAILS else 0)
