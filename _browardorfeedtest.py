@@ -405,6 +405,45 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(leads[0]['instruments'], ['120000051'])
         self.assertEqual(stats['dropped_release'], 0)
 
+    def test_release_verdict_for_board_rows(self):
+        write_day(self.feed, '10-07-2026', [
+            # A: linked release of its only LP -> release
+            doc('120000090', '20261001', 'LP', 'CACE-26-000090'),
+            doc('120000091', '20261007', 'RST', 'CACE-26-000090'),
+            # B: unlinked RST carrying the case number -> review
+            doc('120000092', '20261007', 'RST', 'CACE-26-000092'),
+            # C: linked release, then a final judgment in the case -> review
+            doc('120000093', '20261002', 'LP', 'CACE-26-000093'),
+            doc('120000094', '20261003', 'RST', '-NOT SHOWN'),
+            doc('120000095', '20261007', 'FJ', 'CACE-26-000093'),
+            # D: two LPs, only the older released -> review
+            doc('120000096', '20261001', 'LP', 'CACE-26-000096'),
+            doc('120000097', '20261005', 'LP', 'CACE-26-000096'),
+            doc('120000098', '20261006', 'RST', '-NOT SHOWN'),
+        ], [], [
+            lnk('120000091', 'RST', '120000090', 'LP'),
+            lnk('120000092', 'RST', '', 'LP'),
+            lnk('120000094', 'RST', '120000093', 'LP'),
+            lnk('120000098', 'RST', '120000096', 'LP'),
+        ])
+        idx = {}
+        F.build(self.feed, None, idx)
+        idx = json.loads(json.dumps(idx))     # what closings.json round-trips to
+        V = F.release_verdict
+        self.assertEqual(V(idx, 'CACE-26-000090', {'120000090': '2026-10-01'}), ('release', '2026-10-07'))
+        self.assertEqual(V(idx, 'CACE-26-000092', {'119000001': '2026-09-01'}), ('review', '2026-10-07'))
+        self.assertEqual(V(idx, 'CACE-26-000093', {'120000093': '2026-10-02'})[0], 'review')
+        self.assertEqual(V(idx, 'CACE-26-000096', {'120000096': '2026-10-01'})[0], 'review')
+        # an LP the board knows but the index never saw keeps a linked release from counting
+        self.assertEqual(V(idx, 'CACE-26-000090', {'120000090': '2026-10-01', '119000002': '2026-09-01'})[0],
+                         'review')
+        # a filing on the board dated after the release -> review, not release
+        self.assertEqual(V(idx, 'CACE-26-000090', {'120000090': '2026-10-09'})[0], 'review')
+        # an undated board filing takes the recording date from the index
+        self.assertEqual(V(idx, 'CACE-26-000090', {'120000090': ''})[0], 'release')
+        self.assertEqual(V(idx, 'CACE-26-000099', {'120000099': '2026-10-01'}), ('', ''))
+        self.assertEqual(V({}, 'CACE-26-000090', {'120000090': '2026-10-01'}), ('', ''))
+
     def test_full_build_matches_the_roll_and_does_not_use_the_plaintiff(self):
         write_day(self.feed, '10-05-2026', [
             doc('120000060', '20261005', 'LP', 'CACE-26-000060'),
@@ -476,6 +515,8 @@ class FeedTests(unittest.TestCase):
         self.assertTrue(stats['ok'])
         self.assertTrue(os.path.isfile(os.path.join(self.out, 'feed.json')))
         self.assertTrue(os.path.isfile(os.path.join(self.out, 'status.json')))
+        self.assertEqual(read_json(os.path.join(self.out, 'closings.json'))['lp_case'],
+                         {'CACE-26-000070': {'120000070': '2026-10-05'}})
         self.assertFalse(os.path.isfile(os.path.join(self.out, 'broward_or_leads.json')))
         saved = read_json(os.path.join(self.out, 'feed.json'))
         self.assertEqual(saved[0]['case'], 'CACE-26-000070')
@@ -578,6 +619,57 @@ class CollectorTests(unittest.TestCase):
         hook = read_text(os.path.join(HERE, 'lis_pendens.py'))
         self.assertIn('return None', hook[hook.index('def _maybe_broward_or_feed'):
                                            hook.index('def _merge_key')])
+
+
+class LpLeadsReleaseTests(unittest.TestCase):
+    """lp_leads stamps a Broward row released only from closings.json; a Miami row is untouched."""
+
+    def test_board_rows(self):
+        import lp_leads as L
+        tmp = tempfile.mkdtemp(prefix='lp-or-')
+        saved = {k: getattr(L, k) for k in ('IN', 'ADDR', 'STATUS', 'OUT')}
+        env_saved = {k: os.environ.get(k) for k in ('DEALFLOW_DIR', 'DEALFLOW_FORCE')}
+        try:
+            feed = [
+                {'county': 'BROWARD', 'case': 'CACE-26-000090', 'instrument': '120000090',
+                 'date': '10/01/2026', 'owner': 'DOE, JANE A', 'plaintiff': 'EXAMPLE MORTGAGE LLC'},
+                {'county': 'BROWARD', 'case': 'CACE-26-000092', 'instrument': '120000092',
+                 'date': '10/01/2026', 'owner': 'ROE, JOHN B', 'plaintiff': 'EXAMPLE MORTGAGE LLC'},
+                {'county': 'BROWARD', 'case': 'CACE-26-000094', 'instrument': '120000094',
+                 'date': '10/01/2026', 'owner': 'POE, ANN C', 'plaintiff': 'EXAMPLE MORTGAGE LLC'},
+                {'county': 'MIAMI-DADE', 'case': '2026-000090-CA-01', 'instrument': '120000090',
+                 'date': '10/01/2026', 'owner': 'DOE, MARK D', 'plaintiff': 'EXAMPLE MORTGAGE LLC'},
+            ]
+            for k, name in (('IN', 'lis_pendens.json'), ('ADDR', 'lp_addresses.json'),
+                            ('STATUS', 'status.json'), ('OUT', 'lp_leads.json')):
+                setattr(L, k, os.path.join(tmp, name))
+            with open(L.IN, 'w', encoding='utf-8') as fh:
+                json.dump(feed, fh)
+            closings = {'released': {'120000090': '2026-10-07'},
+                        'rst_case': {'CACE-26-000092': '2026-10-08'}, 'activity': {}, 'lp_case': {}}
+            os.makedirs(os.path.join(tmp, 'broward_or_feed'))
+            with open(os.path.join(tmp, 'broward_or_feed', 'closings.json'), 'w', encoding='utf-8') as fh:
+                json.dump(closings, fh)
+            os.environ['DEALFLOW_DIR'] = tmp
+            os.environ['DEALFLOW_FORCE'] = '1'
+            rows = {r['case']: r for r in L.build()}
+            a, b, c, m = (rows['CACE-26-000090'], rows['CACE-26-000092'], rows['CACE-26-000094'],
+                          rows['2026-000090-CA-01'])
+            self.assertTrue(a['lpDismissed'] and a['lpStatusChecked'])
+            self.assertEqual((a['cstatus'], a['lpStatusAsOf']), ('LP RELEASED', '2026-10-07'))
+            self.assertFalse(b['lpDismissed'] or b['lpStatusChecked'])
+            self.assertEqual(b['cstatus'], 'LP RELEASE? 2026-10-08')
+            self.assertFalse(c['lpDismissed'] or c['lpStatusChecked'] or c['cstatus'])
+            self.assertFalse(m['lpDismissed'] or m['cstatus'])
+        finally:
+            for k, v in saved.items():
+                setattr(L, k, v)
+            for k, v in env_saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == '__main__':

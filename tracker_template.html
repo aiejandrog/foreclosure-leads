@@ -8962,7 +8962,9 @@ function _caseDeadChip(r){
   // sale exists, CLOSED genuinely means the case ended.
   if(!r) return '';
   if(r.lpDismissed) return ' <span class="deadchip" title="'
-    + esc('The clerk shows this case CLOSED with a voluntary-dismissal docket. The foreclosure is '
+    + esc((r.cstatus === 'LP RELEASED'
+          ? 'Broward Official Records show a recorded release of this lis pendens. The foreclosure is '
+          : 'The clerk shows this case CLOSED with a voluntary-dismissal docket. The foreclosure is ')
         + 'over — the owner reinstated, refinanced or sold, or the lender withdrew. There is '
         + 'nothing to call about, and calling anyway is how you sound like every other scavenger. '
         + 'Suppressed from the funnel and the Morning Worker.')

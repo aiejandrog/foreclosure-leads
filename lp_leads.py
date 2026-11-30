@@ -99,6 +99,18 @@ def build():
     feed = json.load(open(IN, encoding='utf-8'))
     addrs = _addresses()
     stats = _statuses()
+    # BROWARD RELEASES FROM THE FREE OR DAILY INDEX (2026-11-30). No Broward clerk status exists
+    # (no API key), so every Broward LP row is unchecked. broward_or_feed.py writes the recorded
+    # releases it already reads; a release linked to every lis pendens of the case marks the row
+    # dismissed, anything weaker is a 'review' cstatus that drops nothing.
+    import broward_or_feed as _BOF
+    or_idx = _BOF.load_closings()
+    bw_lps = {}
+    for _lp in feed:
+        if str(_lp.get('county') or '').upper() == 'BROWARD' and _lp.get('instrument'):
+            _d = _BOF._iso_date('', str(_lp.get('date') or ''))
+            bw_lps.setdefault(_BOF.normalize_case(_lp.get('case')), {})[str(_lp['instrument'])] = _d
+    nreleased = nrelreview = 0
     nhigh = nadv = nmismatch = nvalued = ndismissed = nclosed = nunanchored = 0
     nmailtrace = 0
     npromoted = 0
@@ -208,6 +220,16 @@ def build():
 
         # ---- is the case still alive? ------------------------------------------------------
         _s = stats.get(case) or {}
+        _relrev = ''
+        if not _s and or_idx and str(lp.get('county') or '').upper() == 'BROWARD':
+            _v, _day = _BOF.release_verdict(or_idx, case, bw_lps.get(_BOF.normalize_case(case)))
+            if _v == 'release':
+                _s = {'status': 'LP RELEASED', 'dismissed': True, 'terminal': True, 'src': 'broward-or',
+                      'at_day': _day}
+                nreleased += 1
+            elif _v == 'review':
+                _relrev = 'LP RELEASE? ' + _day   # 22 chars: Call Mode's cstatus width
+                nrelreview += 1
         # Was this case's status ACTUALLY looked up? An unchecked row and a row checked-and-OPEN
         # both arrive here as an empty dict, and both used to render as a live fresh filing
         # (audit 2026-09-21, defect 10). Only Miami-Dade has a case-status adapter today, so
@@ -219,7 +241,8 @@ def build():
                 lp_asof = time.strftime('%Y-%m-%d', time.localtime(float(_s['at'])))
             except Exception:
                 lp_asof = ''
-        lp_status = str(_s.get('status') or '')
+        lp_status = str(_s.get('status') or '') or _relrev
+        lp_asof = lp_asof or str(_s.get('at_day') or '')
         lp_dismissed = bool(_s.get('dismissed'))
         # terminal WITHOUT a dismissal docket: the case ended some other way (likely judgment).
         # Either way it is no longer a fresh filing, but the two are different stories and the
@@ -327,6 +350,9 @@ def build():
         print(f'  anchor:    {nunanchored} row(s) UNANCHORED — the defendant\'s name sits on '
               f'several parcels and nothing picks one. Held out of every outbound queue by '
               f'diligence_flags.PARCEL_UNANCHORED until a record settles the parcel.')
+        print(f'  broward OR: {nreleased} row(s) with a recorded release of every lis pendens (dismissed, '
+              f'off the dial list and Find a number) · {nrelreview} release-in-case row(s) left on as review'
+              + ('' if or_idx else ' — no closings.json, broward_or_feed.py has not run'))
         print(f'  case:      {ndismissed} DISMISSED, {nclosed} closed without a dismissal docket'
               + (' — these drop out of the EARLY lane' if (ndismissed or nclosed) else ''))
         print(f'  values:    {nvalued} priced from the Property Appraiser'

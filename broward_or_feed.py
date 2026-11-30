@@ -23,6 +23,11 @@ Days may arrive out of order. Every file in the folder is read, then closings ar
 applied. A final judgment (FJ, CFJ) or a release (RST) with the same normalized case
 number drops the case. An RST whose link row cites the lis pendens instrument drops
 that instrument. Filename order is not a date.
+
+closings.json (case / instrument numbers and dates, no names) is written beside feed.json.
+lp_leads.py reads it to mark a board Broward lis pendens released (lpDismissed) only when a
+release linked to every LP instrument of the case is recorded after the latest filing and
+nothing else was recorded in the case afterwards. Weaker evidence is a review cstatus.
 """
 import argparse
 import csv
@@ -75,6 +80,8 @@ _ENTITY_RE = re.compile(
     r'\b(?:LLC|L\.L\.C|INC|CORP|CORPORATION|LTD|LLP|PLLC|COMPANY|'
     r'ASSOC|ASSOCIATION|ASSN|TRUST|BANK|MORTGAGE|COUNTY|CITY|STATE|'
     r'DEPARTMENT|CHURCH|HOSPITAL|AUTHORITY|CONDOMINIUM|HOMEOWNERS|HOA)\b', re.I)
+
+CLOSINGS_FILE = 'closings.json'   # case/instrument numbers and dates only; read by lp_leads.py
 
 _JUDGMENT = {'FJ', 'CFJ'}
 _RELEASE = {'RST'}
@@ -529,6 +536,67 @@ def _closings(docs, links):
     return judged, released_cases, released_lps
 
 
+def closings_index(docs, links):
+    """Case and instrument numbers with dates only, for lp_leads to mark a board LP row released.
+
+    released: LP instrument -> earliest RST whose link row cites it (the clerk keyed it as a
+              release OF that lis pendens).
+    rst_case: case -> latest RST carrying the case number with no such link (weaker: review only).
+    activity: case -> latest non-release document carrying the case number (FJ, CP, LP, D ...).
+    lp_case:  case -> {LP instrument: recorded}, the amended filings lis_pendens.json may lack.
+    """
+    rst = {d['instrument']: d for d in docs if d['type'] in _RELEASE or d['type'] == 'RSTX'}
+    released, rst_case, activity, lp_case = {}, {}, {}, {}
+    for link in links:
+        d = rst.get(link['instrument'])
+        if d and link['ref'] and d['recorded']:
+            if link['ref'] not in released or d['recorded'] < released[link['ref']]:
+                released[link['ref']] = d['recorded']
+    for d in docs:
+        c, day = d['case'], d['recorded']
+        if not c or not day:
+            continue
+        if d['instrument'] in rst:
+            rst_case[c] = max(rst_case.get(c, ''), day)
+        else:
+            activity[c] = max(activity.get(c, ''), day)
+        if d['type'] == 'LP':
+            lp_case.setdefault(c, {})[d['instrument']] = day
+    return {'released': released, 'rst_case': rst_case, 'activity': activity, 'lp_case': lp_case}
+
+
+def release_verdict(idx, case, lps):
+    """('release' | 'review' | '', date) for one board LP case. lps = {LP instrument: ISO date}.
+
+    'release' only when EVERY lis pendens of the case has a linked release recorded on or after the
+    latest filing, and nothing else was recorded in the case after that release (a later judgment
+    means the case went on). A partial release, an unlinked RST in the case, or a filing date we
+    cannot order is 'review'. idx is closings_index() output; empty idx -> ''."""
+    case = normalize_case(case)
+    if not case or not idx:
+        return '', ''
+    insts = dict(lps or {})
+    for inst, day in ((idx.get('lp_case') or {}).get(case) or {}).items():
+        insts[inst] = insts.get(inst) or day
+    if not insts:
+        return '', ''
+    released = idx.get('released') or {}
+    rels = [released.get(i, '') for i in insts]
+    dates = list(insts.values())
+    last = max(dates)
+    rst_after = (idx.get('rst_case') or {}).get(case, '')
+    if all(dates) and all(r and r >= last for r in rels):
+        rel = max(rels)
+        if (idx.get('activity') or {}).get(case, '') > rel:
+            return 'review', rel
+        return 'release', rel
+    if any(rels):
+        return 'review', max(rels)
+    if rst_after and rst_after >= last:
+        return 'review', rst_after
+    return '', ''
+
+
 def _why_closed(lp, judged, released_cases, released_lps):
     if lp['case'] and lp['case'] in judged:
         return 'judgment'
@@ -555,9 +623,12 @@ def _sort_lps(lps):
     return sorted(lps, key=key, reverse=True)
 
 
-def build(directory, roll=None):
-    """Open lis pendens leads and a counts-only stats dict. roll is a StateRoll or None."""
+def build(directory, roll=None, closings=None):
+    """Open lis pendens leads and a counts-only stats dict. roll is a StateRoll or None.
+    A dict passed as closings is filled with closings_index()."""
     docs, names, links, loaded = load_directory(directory)
+    if closings is not None:
+        closings.update(closings_index(docs, links))
     judged, released_cases, released_lps = _closings(docs, links)
     lps = [d for d in docs if d['type'] == 'LP']
     groups = {}
@@ -666,6 +737,18 @@ def _dealflow_dir(env):
     return (env.get('DEALFLOW_DIR') or '').strip() or os.path.join(os.path.expanduser('~'), 'DEALFLOW')
 
 
+def load_closings(env=None):
+    """closings.json from the last run(), or {} when missing or unreadable (rows stay unchecked)."""
+    env = os.environ if env is None else env
+    path = os.path.join(_dealflow_dir(env), 'broward_or_feed', CLOSINGS_FILE)
+    try:
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _read_config(env):
     path = (env.get(ENV_CONFIG) or '').strip()
     if not path:
@@ -704,12 +787,14 @@ def run(env=None, directory=None, roll_path=None, out_dir=None):
         except (OSError, ValueError, csv.Error):
             roll = None
             roll_state = 'unreadable'
-    leads, stats = build(directory, roll)
+    closings = {}
+    leads, stats = build(directory, roll, closings)
     stats['roll'] = roll_state
     if roll_state != 'loaded':
         stats['roll_rows'] = 0
     _write_json(os.path.join(out_dir, 'feed.json'), leads)
     _write_json(os.path.join(out_dir, 'status.json'), stats)
+    _write_json(os.path.join(out_dir, CLOSINGS_FILE), closings)
     m = stats['match']
     print('BROWARD OR FEED: %d open lead(s), dropped %d judgment / %d release, '
           'match clean %d / review %d / none %d'
