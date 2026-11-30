@@ -753,29 +753,40 @@ def situational(rows, prior, pb=None):
 # more time", "options to keep the house", "I'm not from the bank", "he can't guarantee anything", and the
 # general figures in its "The numbers" section said in words.
 _NEG = re.compile(r"\b(no|not|never|nobody|nothing|cannot|can'?t|won'?t|don'?t|doesn'?t|isn'?t|aren'?t)\b|n['’]t\b", re.I)
-_US = r"(?:we|i|he|our (?:senior )?advisor|the (?:senior )?advisor|my advisor)"
-_MODAL = r"(?:\s*['’]ll|\s+will|\s+can(?!['’]?t)|\s+could|\s+are going to|\s+is going to|\s+am going to|\s+gonna|" \
+_US = r"(?:we|we['’]re|i|he|our (?:senior )?advisor|the (?:senior )?advisor|my advisor)"
+_MODAL = r"(?:\s*['’]ll|\s+will|\s+can(?!['’]?t)|\s+could|\s+are going to|\s+is going to|\s+am going to|\s+going to|\s+gonna|" \
          r"\s+guarantee(?: to)?|\s+promise(?: to)?|\s+make sure(?: that)?)"
 _ADV = r"(?:\s+(?:actually|definitely|absolutely|really|totally|for sure|just|easily|personally))?"
 # her/his/their and "your mom's house": the protector (a grown child) answers for the owner
 _OBJ = r"(?:your|the|this|that|her|his|their)\s+(?:(?:mom|mother|dad|father|parents|family)['’]?s?\s+)?" \
        r"(?:home|house|place|property|sale|auction|foreclosure)"
 NEVER_RULES = (
-    ("promise", re.compile(r"\b" + _US + _MODAL + _ADV + r"\s+(?:you\s+)?(?:save|keep|stop|cancel|halt|end|kill|block|prevent)"
+    ("promise", re.compile(r"\b(?:" + _US + _MODAL + r"|let['’]?s|let us)" + _ADV + r"\s+(?:help\s+(?!(?:you\s+)?keep\b))?(?:you\s+)?(?:save|keep|stop|cancel|halt|end|kill|block|prevent)"
                            r"\s+(?:you\s+in\s+)?" + _OBJ + r"\b", re.I), False,
      "it promises an outcome (saving the home or stopping the sale). Offer options, never an outcome; more time "
      "is 'ask the court for more time'."),
     ("promise", re.compile(r"\b(?:we|he|our (?:senior )?advisor)\s+(?:stop|save|cancel|halt)s?\s+" + _OBJ + r"\b", re.I), False,
      "it promises an outcome (we stop the sale). Offer options, never an outcome."),
+    # r8: a loan, an approval, an offer, more time, a cancelled sale, or "you won't lose it" is an outcome too
+    ("promise", re.compile(r"\b" + _US + _MODAL + _ADV + r"\s+(?:get\s+(?:you\s+)?(?:(?:a|an|the)\s+)?(?:loan|refinanc\w*|approved|approval|more time"
+                           r"|(?:the\s+)?(?:sale|auction|foreclosure|case)\s+(?:cancel\w*|stopped|postponed|dismissed|delayed))"
+                           r"|make\s+(?:you\s+)?an?\s+offer)\b"
+                           r"|\byou(?:\s+will not|\s+won['’]t|['’]ll never|\s+will never|['’]re not going to|\s+are not going to)\s+lose\s+" + _OBJ + r"\b",
+                           re.I), False,
+     "it promises an outcome (a loan, an approval, an offer, more time, or that they keep the home). Offer options, never an outcome."),
+    ("promise", re.compile(r"\byou(?:['’]ll|\s+will|\s+would)\s+(?:definitely\s+|easily\s+)?(?:qualify|be approved|get approved)\b", re.I), True,
+     "it promises they qualify or get approved. Licensed lenders decide; offer options, never an outcome."),
     ("guarantee", re.compile(r"\bguarantee|\bgarantiz", re.I), True, "it says guarantee. Nothing is guaranteed; offer options."),
     # the Spanish line had no outcome guard at all
     ("promise", re.compile(r"\b(?:salvamos|salvaremos|vamos a salvar|va a salvar|le salva|paramos|detenemos|"
-                           r"(?:vamos|va) a (?:parar|detener|cancelar))\s+(?:su|la|esa)\s+(?:casa|propiedad|hogar|subasta|venta)\b", re.I),
+                           r"(?:vamos|va) a (?:parar|detener|cancelar)|(?:le\s+|lo\s+|la\s+)?ayud(?:amos|aremos|a|ar[aá])\s+a\s+(?:salvar|parar|detener|cancelar))\s+(?:su|la|esa)\s+(?:casa|propiedad|hogar|subasta|venta)\b", re.I),
      False, "it promises an outcome (saving the home or stopping the sale). Offer options, never an outcome."),
     # an either/or that hands them the exit; the only one allowed is two ways to say yes to a time
-    ("either_or", re.compile(r"\bor (?:not|no)\s*[?.!]|\bor (?:are|aren['’]?t) you (?:not )?(?:interested|ready|up for)"
+    ("either_or", re.compile(r"\bor (?:not|no)\s*[?.!]|\bor (?:are|aren['’]?t) you (?:not )?(?:interested|ready|up for|all set|good|fine|okay|ok)\b"
                              r"|\bor (?:(?:should|shall) (?:i|we) |do you want me to |would you rather i |would you prefer i )(?:just )?"
-                             r"(?:let you go|leave you|hang up|stop|not)|\bo no\s*\?", re.I), False,
+                             r"(?:let you go|leave you|hang up|stop|not|call(?: you)? back|try(?: you)? (?:back|later|again))"
+                             r"|\bor (?:would you rather|do you want to|you(?:['’]d| would) rather) (?:just )?(?:pass|not|skip)"
+                             r"|\bor is (?:it|that|this|now) (?:not\b|(?:a )?bad time)|\bo no\s*\?", re.I), False,
      "it ends on an either/or that hands them a way out (or not, or should I let you go). Assume, tie down, and the "
      "only either/or is two ways to say yes to a time."),
     # "Do you need one? No." about his lawyer, ad-libbed on the 11-20 call. Keep-him is the ONLY stance.
@@ -792,10 +803,13 @@ NEVER_RULES = (
      "fear it denies. This is a civil money matter; talk about the debt and the options."),
     ("authority", re.compile(r"\b(?:i['’]?m|i am|we['’]?re|we are|i['’]?m calling|we['’]?re calling|calling you)\s+"
                              r"(?:calling\s+)?(?:from|on behalf of|with|for)\s+(?:the|your)\s+(?:bank|lender|court|county|"
-                             r"government|clerk|lender['’]?s (?:attorneys?|lawyers?)|(?:attorneys?|lawyers?) for)", re.I), True,
+                             r"government|clerk|mortgage(?: company| servicer)?|(?:loan )?servicer|lender['’]?s (?:attorneys?|lawyers?)|(?:attorneys?|lawyers?) for)", re.I), True,
      "it says we are from the bank, the lender, the court or the government. We are an independent company."),
-    ("authority", re.compile(r"\bwe (?:work for|represent) (?:the|your) (?:bank|lender|court|county)", re.I), True,
+    ("authority", re.compile(r"\b(?:we|i) (?:work (?:for|with)|represent) (?:the|your) (?:bank|lender|court|county|mortgage|(?:loan )?servicer)", re.I), True,
      "it says we work for the bank, the lender or the court. We are an independent company."),
+    ("authority", re.compile(r"\b(?:le\s+)?(?:llamo|llamamos|soy|somos|trabajo|trabajamos|venimos|vengo)\s+(?:de\s+parte\s+|en\s+nombre\s+|para\s+|con\s+)?"
+                             r"(?:de\s+la\s+|del?\s+|el\s+|la\s+|su\s+)?(?:banco|prestamista|hipotecaria|corte|tribunal|condado|gobierno)\b", re.I), True,
+     "it says we are from the bank, the lender, the court or the government. We are an independent company."),
     ("pay", re.compile(r"referral|commission|kickback|\b(?:lender|bank|attorney|they) pays? (?:us|me)\b|\bpays? us\b", re.I), False,
      "it says how we get paid (referral, commission, who pays us). Never say who pays us."),
     ("insider", re.compile(r"\bmy (?:supervisor|manager|boss|clients?)\b|\bour (?:own |in-house )?(?:attorneys?|lawyers?|legal team)\b"
@@ -1122,18 +1136,22 @@ _AI_NOTINT = re.compile(r"not (even |really |that |at all )*interested|no intere
 # says they filed, or answers yes to that question, gets the fixed end-of-call line, not a pitch. This is a
 # route on what they said; it does not touch _AI_STOP (the suppression surface) and writes nothing: marking
 # Do Not Contact stays the caller's button in Call Mode. "I'm filing next week" is a plan, not a filing.
-_AI_BKFILED = re.compile(r"\bfiled\b[^.?!]{0,30}\b(?:bankrupt\w*|chapter\s*(?:7|13|seven|thirteen))\b"
+_AI_BKFILED = re.compile(r"\bfiled\b[^.?!]{0,30}\b(?:bankrupt\w*|bk|chapter\s*(?:7|13|seven|thirteen))\b"
                          r"|\b(?:declared|in|under)\s+(?:a\s+)?(?:bankruptcy|chapter\s*(?:7|13|seven|thirteen))\b(?!\s+(?:attorney|lawyer|law))"
                          r"|\b(?:bankruptcy|chapter\s*(?:7|13|seven|thirteen))\s+(?:is|was|got|has been|already)\s+(?:already\s+)?filed\b"
+                         r"|\b(?:a|an|our|my|the)\s+(?:bankruptcy|bk)\s+(?:case\s+)?(?:pending|open|going|active|in progress)\b"
+                         r"|\b(?:bankruptcy|bk)\s+(?:case\s+)?(?:is|['’]s)\s+(?:still\s+)?(?:open|pending|active)\b"
+                         r"|\bgoing through\s+(?:a\s+)?(?:bankruptcy|bk|chapter\s*(?:7|13|seven|thirteen))\b"
                          r"|(?:me|nos|se)\s+declar\w*\s+en\s+(?:bancarrota|quiebra)"
                          r"|\b(?:estoy|estamos|est[aá]|estan|están)\s+en\s+(?:bancarrota|quiebra|(?:el\s+)?cap[ií]tulo\s*(?:7|13|siete|trece))"
                          r"|\b(?:present|radic|somet|declar)[eéa]\w*\b[^.?!]{0,30}\b(?:bancarrota|quiebra|cap[ií]tulo\s*(?:7|13|siete|trece))", re.I)
 # Words just before the match that make it not a filing: "never filed", "haven't filed", "should have filed".
-_AI_BKNOT = re.compile(r"\b(?:never|not|no|haven['’]?t|hasn['’]?t|didn['’]?t|wasn['’]?t|aren['’]?t|nunca|"
+_AI_BKNOT = re.compile(r"\b(?:never|not(?!\s+(?:sure|certain|positive)\b)|no|don['’]?t|do not|haven['’]?t|hasn['’]?t|didn['’]?t|wasn['’]?t|aren['’]?t|nunca|"
                        r"should(?:['’]ve| have)|could(?:['’]ve| have)|would(?:['’]ve| have)|thinking|plan\w*|going to|"
                        r"gonna|might|maybe|if|about to|pensando|vamos a|voy a|si)\b[^.?!,]{0,25}$", re.I)
 _AI_BKASK = re.compile(r"\b(?:have|did|has|had)\s+(?:you|y'?all|anyone|either of you)\s+(?:ever\s+|already\s+)?file[ds]?\b[^?]{0,40}"
-                       r"(?:bankrupt|chapter)|\bha\w*\s+(?:usted\s+)?(?:declarado|presentado|radicado|hecho)[^?]{0,40}"
+                       r"(?:bankrupt|chapter)|\b(?:are|is)\s+(?:you|y'?all|anyone|either of you)\s+(?:currently\s+|still\s+)?(?:in|under|going through)\s+(?:a\s+)?(?:bankrupt|chapter|bk\b)"
+                       r"|\best[aá]n?\s+(?:usted(?:es)?\s+)?en\s+(?:bancarrota|quiebra|cap[ií]tulo)|\bha\w*\s+(?:usted\s+)?(?:declarado|presentado|radicado|hecho)[^?]{0,40}"
                        r"(?:bancarrota|quiebra|cap[ií]tulo)|\bse ha declarado en (?:bancarrota|quiebra)", re.I)
 _AI_BKYES = re.compile(r"^\W*(?:yes|yeah|yep|yup|we did|i did|we have|i have|uh huh|s[ií]|claro|ya)\b", re.I)
 AI_BK_FILED = ("Thank you for telling me. I'll note that, and we won't call you again.",
