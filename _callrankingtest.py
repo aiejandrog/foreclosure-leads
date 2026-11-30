@@ -142,5 +142,17 @@ finally:
     os.environ.pop('CALLMODE_MOBILE_FIRST', None)
 rec('CALLMODE_MOBILE_FIRST=0 restores the equity order', ids3 == ['LAND-60', 'MOB-30'], ids3)
 
+print('\nA CLOSED LIS PENDENS (NO DISMISSAL) PARKS LAST, STILL DIALABLE (2026-11-30)')
+_lp = lambda c, **x: lead(c, 9999, st='LP', auction='', filed='11/20/2026', **x)
+ids, by = order([_lp('LP-CLOSED', lpClosed=True, eq=60, judg=160000, eqstate='priced'), _lp('LP-OPEN'),
+                 lead('SALE-2', 2), lead('SALE-20', 20)])
+rec('a closed LP case still ships, flagged lc', by.get('LP-CLOSED', {}).get('lc') == 1, ids)
+rec('an open LP case carries no lc flag', 'LP-OPEN' in by and 'lc' not in by['LP-OPEN'], ids)
+rec('the closed LP case sorts with band 3 (0-4 day sales), after the open LP and the 20-day sale',
+    ids.index('LP-CLOSED') > ids.index('LP-OPEN') and ids.index('LP-CLOSED') > ids.index('SALE-20')
+    and ids.index('SALE-2') > ids.index('SALE-20'), ids)
+ids, by = order([_lp('LP-DISMISSED', lpDismissed=True), _lp('LP-OPEN')])
+rec('a dismissed LP case is still dropped (unchanged)', 'LP-DISMISSED' not in by and 'LP-OPEN' in by, ids)
+
 print('\n==== %d FAIL(S) ====' % len(FAIL) if FAIL else '\n==== all %d Call Mode ranking checks passed ====' % len(PASS))
 sys.exit(1 if FAIL else 0)

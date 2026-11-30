@@ -2877,6 +2877,9 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
             # ---- clock ----
             'sv': d.get('saleSurv'), 'sc': _n('saleSched'), 'sw': _s('saleWho', 6),
             'cy': old_case_year(case, d.get('st')),
+            # lis pendens case CLOSED with no dismissal docket (lp_leads lpClosed): likely judgment,
+            # not proof it is over, so it stays dialable but parks last (band 3), like the board.
+            'lc': 1 if d.get('lpClosed') else None,
             # STUCK LISTING (Jesse: listed over 90 days = a bigger dip forming): days on Zillow today
             # from a recent reading, and the percent the ask has come down when we saw a cut
             'zk': (d.get('zstuck') if isinstance(d.get('zstuck'), (int, float)) else None),
@@ -3041,7 +3044,7 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         if r.get('st') == 'BAL':
             return 0
         d = r.get('d', 9999)
-        if d <= 4:
+        if d <= 4 or r.get('lc'):     # lc: LP case closed, no dismissal (tracker sorts it -Infinity too)
             return 3
         if d <= 6:
             return 2
@@ -6444,13 +6447,26 @@ function _wkChips(r){
    filing) sorts after every dated sale. Applied inside the reply / worker / contact tiers, the same
    way the Fresh-filings lane applies newest-filing-first. */
 function _eqSaleKey(r){ var d = liveDays(r); return (d === null || d < 0) ? 1e9 : d; }
+/* 2026-11-30 audit (dial-day): two build rules were undone here. A sale 0-4 days out (call_rows band 3,
+   parked LAST) sat at the top of the untouched tier ahead of every touched 7-45 day row, and in the
+   Has-equity lane soonest-first put it first in every tier. And the eq/lp keys (sale date, filing date)
+   outranked the build's mobile-before-landline rule (landlines reached 0 of 26). Now, inside each
+   worker/contact tier: a 0-4 day sale goes last, and a lead whose first number is a landline goes
+   after the mobile ones with the same sale/filing key. Order only: nothing is added or removed. */
+function _lateSale(r){
+  if(r.lc) return 1;           /* lis pendens case CLOSED with no dismissal (call_rows band 3, below) */
+  var d = liveDays(r);
+  return (d !== null && d <= 4) ? 1 : 0;
+}
 function _freshFirst(rows, ln){
   var tagged = rows.map(function(r, ix){
     var t = _contactTier(r);
     return {r:r, ix:ix, t:t, w:_wkTier(r), f:(ln==='lp' && t === 0) ? _filedMs(r) : 0,
-            s:(ln==='eq') ? _eqSaleKey(r) : 0};
+            s:(ln==='eq') ? _eqSaleKey(r) : 0, z:_lateSale(r),
+            /* other lanes keep the build rank (ix), which already orders landline inside each band */
+            l:((ln==='eq' || ln==='lp') && String(r.pt||'').charAt(0) === 'l') ? 1 : 0};
   });
-  tagged.sort(function(a, b){ return (a.w - b.w) || (a.t - b.t) || (a.s - b.s) || (b.f - a.f) || (a.ix - b.ix); });
+  tagged.sort(function(a, b){ return (a.w - b.w) || (a.t - b.t) || (a.z - b.z) || (a.s - b.s) || (b.f - a.f) || (a.l - b.l) || (a.ix - b.ix); });
   return tagged.map(function(o){ return o.r; });
 }
 /* How many leads in the lane just painted nobody has reached on any channel. Shown in head() so a

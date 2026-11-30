@@ -66,7 +66,7 @@ ROWS = [
 ]
 
 JS = ('function _heldNow(){ return false; }\n'
-      + ''.join(grab_fn(n) for n in ('isBalloon', 'liveDays', 'isEquity', 'isRecordedEquity', '_eqSaleKey', '_freshFirst'))
+      + ''.join(grab_fn(n) for n in ('isBalloon', 'liveDays', 'isEquity', 'isRecordedEquity', '_eqSaleKey', '_lateSale', '_freshFirst'))
       + r"""
 var TIER = {Q_MID: 1};                       /* Q_MID already reached on another channel */
 function _contactTier(r){ return TIER[r.c] || 0; }

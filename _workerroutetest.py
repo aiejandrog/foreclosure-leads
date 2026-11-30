@@ -138,9 +138,9 @@ def node(js):
 
 
 print('\nPAGE ORDER AND TAG')
-FNS = 'var OUTREACH_CH = {call:1, text:1, email:1, letter:1, door:1}, _WQSET=null;\n' + ''.join(grab_fn(n) for n in (
+FNS = 'var OUTREACH_CH = {call:1, text:1, email:1, letter:1, door:1}, _WQSET=null;\nfunction isBalloon(r){ return r.st===\'BAL\'; }\nfunction _heldNow(){ return false; }\n' +''.join(grab_fn(n) for n in (
     'lastCall', '_inbound', 'lastOutreach', '_filedMs', '_contactTier', 'workerQ', 'wqSet', 'mailHistCM',
-    '_isReplied', '_wkTier', '_wkChips', '_freshFirst'))
+    '_isReplied', '_wkTier', '_wkChips', 'liveDays', '_lateSale', '_freshFirst'))
 HARNESS = FNS + r"""
 var notes = {
   Q: {wq: '2026-10-26'},                                     // worker hand-off today

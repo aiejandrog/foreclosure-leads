@@ -50,8 +50,8 @@ def node(js):
 
 FNS = 'var OUTREACH_CH = {call:1, text:1, email:1, letter:1, door:1};\n' + ''.join(grab_fn(n) for n in (
     'lastCall', '_inbound', 'lastOutreach', '_filedMs', '_contactTier', 'workerQ', 'wqSet', 'mailHistCM',
-    '_isReplied', '_wkTier', '_freshFirst', '_navPush', 'advance'))
-FNS = 'var _NAVB=[], _NAVF=[], lane=\'soon\', _WQSET=null, LKFROM=null;\nfunction _qvRestore(){}\n' + FNS
+    '_isReplied', '_wkTier', 'liveDays', '_eqSaleKey', '_lateSale', '_freshFirst', '_navPush', 'advance'))
+FNS = 'function isBalloon(r){ return r.st===\'BAL\'; }\nfunction _heldNow(){ return false; }\nvar _NAVB=[], _NAVF=[], lane=\'soon\', _WQSET=null, LKFROM=null;\nfunction _qvRestore(){}\n' + FNS
 rec('pool() orders through _freshFirst', 'var _ff = _freshFirst(keep, lane);' in SRC and 'return _ff;' in SRC)
 
 HARNESS = FNS + r"""
@@ -91,6 +91,39 @@ rec('nothing added or dropped', res.get('same') is True, res)
 rec('input list not mutated', res.get('nomut') == 'ABCDE', res)
 rec('advance() stays on the slot the next lead slid into', res.get('adv_moved') == 0, res)
 rec('advance() still steps forward when nothing moved', res.get('adv_plain') == 1, res)
+
+# 2026-11-30 audit: inside each contact tier a sale 0-4 days out goes last (call_rows band 3), and on
+# the eq / lp lanes a landline-first lead waits behind a mobile one with the same sale / filing key.
+import datetime as _dt
+
+
+def _mdy(days):
+    d = _dt.date.today() + _dt.timedelta(days=days)
+    return '%d/%d/%d' % (d.month, d.day, d.year)
+
+
+LATE = FNS + r"""
+var notes = {T1: {touches: [{ch: 'call', ts: '2026-09-27T10:00:00', out: 'noanswer'}]},
+             T2: {touches: [{ch: 'call', ts: '2026-09-27T10:00:00', out: 'noanswer'}]}};
+var rows = [{c:'N2', x:'""" + _mdy(2) + r"""'}, {c:'N30', x:'""" + _mdy(30) + r"""'},
+            {c:'NL20', x:'""" + _mdy(20) + r"""', pt:'lm'}, {c:'NM20', x:'""" + _mdy(20) + r"""', pt:'m'},
+            {c:'T1', x:'""" + _mdy(1) + r"""'}, {c:'T2', x:'""" + _mdy(25) + r"""'}, {c:'B', st:'BAL', d:2}];
+var lp = [{c:'LL', lp:1, x:'""" + _mdy(-3) + r"""', pt:'l'}, {c:'LM', lp:1, x:'""" + _mdy(-3) + r"""', pt:'m'},
+          {c:'LO', lp:1, x:'""" + _mdy(-9) + r"""', pt:'m'},
+          {c:'LC', lp:1, lc:1, x:'""" + _mdy(-1) + r"""', pt:'m'}];
+console.log(JSON.stringify({soon: _freshFirst(rows, 'soon').map(function(r){ return r.c; }).join(','),
+  eq: _freshFirst(rows, 'eq').map(function(r){ return r.c; }).join(','),
+  lp: _freshFirst(lp, 'lp').map(function(r){ return r.c; }).join(',')}));
+"""
+rc, so, se = node(LATE)
+rec('late-sale harness runs', rc == 0, se)
+lr = json.loads(so.strip().splitlines()[-1]) if rc == 0 else {}
+rec('a sale 0-4 days out goes last inside its tier, build rank kept otherwise; balloon rows untouched',
+    lr.get('soon') == 'N30,NL20,NM20,B,N2,T2,T1', lr)
+rec('eq lane: soonest first, landline after mobile on the same day, 0-4 days last in each tier',
+    lr.get('eq') == 'NM20,NL20,N30,B,N2,T2,T1', lr)
+rec('lp lane: newest filing first, landline after mobile on the same filing day; a closed LP case (lc) last',
+    lr.get('lp') == 'LM,LL,LO,LC', lr)
 
 # stamp_ledger (python half): newest confirmed send per case, walks sibling cases, stamps nothing else.
 sys.path.insert(0, HERE)
