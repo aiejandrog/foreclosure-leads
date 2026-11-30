@@ -121,7 +121,11 @@ rem  push that was undone, a publish that skipped git, a fetch that failed, or a
 rem  timed out after it landed) makes --ff-only refuse the whole tree. Restore it from HEAD
 rem  so the pull can proceed; nothing in that file is kept except what origin already has.
 git checkout -q HEAD -- pipeline_alerts.json 2>nul
-git pull --ff-only origin main >> "%LOG%" 2>&1
+rem  safe_pull.py (2026-11-29): the tracked caches the run rewrites and never commits sit modified,
+rem  so a plain --ff-only refused whenever an incoming commit touched one. It sets them aside, pulls
+rem  --ff-only, puts the run copies back, and clears an unmerged index a conflicted autostash left.
+rem  Still a fast-forward: an uncommitted CODE edit or a local commit still refuses, as before.
+python -u safe_pull.py --ff-only >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo     note: code pull skipped ^(offline, dirty tree, or local commits^) - building with the>> "%LOG%"
   echo     code already on disk. Anything pushed from another machine lands on the NEXT run.>> "%LOG%"
@@ -184,7 +188,13 @@ rem  Actions pushes anything (it publishes the balloon book on its own schedule)
 rem  "retry" below is the SAME push 6s later, which fails identically. Measured 2026-08-16:
 rem  4 commits stacked and the LIVE SITE SAT FROZEN AT 08-14 for two days while every local
 rem  run still reported success. -X theirs mirrors .github/workflows/refresh.yml exactly.
-git pull --rebase --autostash -X theirs origin main >> "%LOG%" 2>&1
+rem  safe_pull.py: caches aside so the autostash pop cannot conflict on them; exit 3 = it aborted a
+rem  half-done rebase itself (before putting the caches back), same verdict as the check below.
+python -u safe_pull.py --rebase --autostash -X theirs >> "%LOG%" 2>&1
+if errorlevel 3 (
+  echo     ^!^! REBASE LEFT HALF-DONE - safe_pull aborted it so tomorrow's fast-forward pull still works.>> "%LOG%"
+  if "%RUNEXIT%"=="0" set "RUNEXIT=5"
+)
 if exist .git\rebase-merge (
   echo     ^!^! REBASE LEFT HALF-DONE - aborting it so tomorrow's fast-forward pull still works.>> "%LOG%"
   git rebase --abort >> "%LOG%" 2>&1
@@ -889,7 +899,13 @@ rem  Actions pushes anything (it publishes the balloon book on its own schedule)
 rem  "retry" below is the SAME push 6s later, which fails identically. Measured 2026-08-16:
 rem  4 commits stacked and the LIVE SITE SAT FROZEN AT 08-14 for two days while every local
 rem  run still reported success. -X theirs mirrors .github/workflows/refresh.yml exactly.
-git pull --rebase --autostash -X theirs origin main >> "%LOG%" 2>&1
+rem  safe_pull.py: caches aside so the autostash pop cannot conflict on them; exit 3 = it aborted a
+rem  half-done rebase itself (before putting the caches back), same verdict as the check below.
+python -u safe_pull.py --rebase --autostash -X theirs >> "%LOG%" 2>&1
+if errorlevel 3 (
+  echo     ^!^! REBASE LEFT HALF-DONE - safe_pull aborted it so tomorrow's fast-forward pull still works.>> "%LOG%"
+  if "%RUNEXIT%"=="0" set "RUNEXIT=5"
+)
 if exist .git\rebase-merge (
   echo     ^!^! REBASE LEFT HALF-DONE - aborting it so tomorrow's fast-forward pull still works.>> "%LOG%"
   git rebase --abort >> "%LOG%" 2>&1
