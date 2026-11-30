@@ -442,7 +442,7 @@ with sync_playwright() as p:
         const ks = [].map.call(document.querySelectorAll('.lane button[data-l]'), b => b.dataset.l);
         for(const k of ks){
           const b = document.querySelector('.lane button[data-l="' + k + '"]');
-          const m = / · (\\d+)$/.exec(b.innerText.trim()); const shown = m ? +m[1] : 0;
+          const m = / · (\\d+)(?: of \\d+)?$/.exec(b.innerText.trim()); const shown = m ? +m[1] : 0;
           lane = k; i = 0; _MOVE = 1; render();
           out.push([v, k, shown, pool().length, document.querySelectorAll('#dial').length]);
         }
@@ -465,7 +465,7 @@ with sync_playwright() as p:
       return o; }""")
     rec('6. before: six verified-equity leads, button and list agree', r6['eq0'] == 'Has equity · 6', r6['eq0'])
     rec('6. the reported shape: all six reached before, Untouched view: the button says 0, the list is empty',
-        r6['btn'] == 'Has equity · 0' and r6['dim'] and r6['list'] == 0 and r6['raw'] == 6 and r6['net'] == 6, r6)
+        r6['btn'] == 'Has equity · 0 of 6' and r6['dim'] and r6['list'] == 0 and r6['raw'] == 6 and r6['net'] == 6, r6)
     rec('6. the empty list says where they are', '6 reached out' in r6['empty'], r6['empty'])
     rec('6. in Reached out the same button says 6 and the list holds 6', r6['btnR'] == 'Has equity · 6' and r6['listR'] == 6, r6)
     m6 = pg.evaluate(CHECK)

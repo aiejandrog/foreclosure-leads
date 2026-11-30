@@ -6261,7 +6261,7 @@ function viewBar(){
   var b = _qvShown().map(function(k){
     return '<button data-v="'+k+'" class="'+(QVIEW===k?'on':'')+'">'+_QVL[k]+' &middot; '+_VIEWN[k]+'</button>'; }).join('');
   var o = '<div class="lane">'+b+'</div>'
-    + '<div class="supn">Counts: this seat, '+(lane==='all'?'all lanes':esc(laneDef(lane).lbl))+'. Reached out = already called, texted or emailed; open it when you choose to.'
+    + '<div class="supn">Counts: this seat, '+(lane==='all'?'all lanes':esc(laneDef(lane).lbl))+'. Lane buttons count the open tab ('+esc(_QVL[QVIEW]||'all')+'); "of N" is every lead in that lane on this seat, all tabs. Reached out = already called, texted or emailed; open it when you choose to.'
     + ((typeof HISTCOV==='object' && HISTCOV && HISTCOV.capped)
         ? ' <b>Partial:</b> '+HISTCOV.shipped+' of '+HISTCOV.total+' qualifying leads are loaded on the crew pages.' : '')
     + '</div>';
@@ -6361,9 +6361,11 @@ function pool(){
       net++;
       if(!_mine(r)) mine.push(r);
     });
-    var shown = 0;
-    _onePerPerson(mine, _vw1).rows.forEach(function(r){ if(!QVIEW || _vw1(r) === QVIEW) shown++; });
-    _LANEN[L.k] = {raw:raw, net:net, n:shown};
+    var shown = 0, _op1 = _onePerPerson(mine, _vw1).rows;
+    _op1.forEach(function(r){ if(!QVIEW || _vw1(r) === QVIEW) shown++; });
+    /* all: the same list in EVERY view (2026-11-30, "why the fuck does the call mode categories have
+       0"): every lane read 0 on Untouched while 297 sat in Reached out, so the button says both. */
+    _LANEN[L.k] = {raw:raw, net:net, n:shown, all:_op1.length};
   });
   /* SEAT FILTER LAST, so _SUPN keeps meaning "suppressed for a compliance reason" and does not
      silently absorb "belongs to the other caller" — two very different facts that must never
@@ -7194,7 +7196,8 @@ function head(){
     if(!C.raw && L.hide0) return '';
     /* C.n: what the list holds if he taps this lane now (same seat, same view, one card per person) */
     return '<button data-l="'+L.k+'" class="'+(lane===L.k?'on':'')+(C.raw && !_cn?' dim':'')+'">'
-         + L.lbl + (C.raw ? ' &middot; '+_cn : '')+'</button>';
+         + L.lbl + (C.raw ? ' &middot; '+_cn : '')
+         + ((QVIEW && (C.all|0) > _cn) ? ' <small style="opacity:.7">of '+C.all+'</small>' : '')+'</button>';
   }).join('');
   /* NO SILENT CAPS. Suppression is correct, but a list that quietly shrank looks identical to a list
      that was always that size — the exact confusion that hid 466 callable leads behind call_list's
@@ -7562,6 +7565,7 @@ function lookupList(){
   var nEq = all.filter(isEquity).length, nSoon = all.filter(_lkSoon).length, n30 = all.filter(isEq30).length;
   var rows = LK30 ? all.filter(isEq30) : LKSALE ? all.filter(_lkSoon) : LKEQ ? all.filter(isEquity) : all;
   var head_ = '<div class="card"><b>&#128269; Find a number &middot; ' + all.length + '</b>'
+            + ((_seat() && !SEAT_ALL) ? '<div class="sub">Only the leads assigned to this phone; the other seat holds the rest of the no-number leads.</div>' : '')
             + '<div class="sub">Look up the owner on Whitepages and enter a number you trust. '
             + 'Recent filings can appear before a sale date or verified equity is available.</div>'
             + '<div class="sub">The call script at the bottom is for the lead you tapped last (gold border). '
