@@ -15051,11 +15051,11 @@ function genMorningWorker(lane, autostart){
     +     'if(step.k==="wp"){'
     // AUTO-RUN never begs for a tap here. A machine-triggered window.open is popup-blocked by
     // definition, so every lookup-needed lead froze the run on a rescue screen for 20s. The
-    // nightly Tracerfy skiptrace traces exactly these leads by itself (2026-08-17: cap fixed,
-    // backlog zero) — park an honest breadcrumb and keep moving. Manual mode keeps tap-to-open:
+    // nightly paid skiptrace is OFF ($0 rule, 2026-11), so nothing traces these on its own —
+    // park an honest breadcrumb pointing at Find a number and keep moving. Manual mode keeps tap-to-open:
     // a human tap is a real user gesture and the popup opens.
     +       'if(auto || autoAll){'
-    +         'addLog("wait", r.first||r.owner, "needs a number — left for tonight’s automatic skip-trace; moving on");'
+    +         'addLog("wait", r.first||r.owner, "needs a number — no automatic lookup runs (paid skip trace is off). Open it in Find a number; moving on");'
     +         'return advance();'
     +       '}'
     +       'var url = r.wpUrl;'
