@@ -2695,7 +2695,7 @@ def make_tracker(leads):
         # verified-clear lead sat invisible next to a guess. Stamped before the liens gate below
         # so it is set even when that gate skips.
         rlh = _xc.stamp(rlh, r.get('Case #', ''), _XC_CACHE)
-        rlh = _cgap.stamp(rlh, r.get('Case #', ''), _CMP_GAP)    # the complaint names a debt the chain lacks
+        rlh = _cgap.stamp(rlh, r.get('Case #', ''), _CMP_GAP, d)    # the complaint names a debt the chain lacks
         _es.apply(d, rlh)
         if rlh and rlh.get('liens'):
             d['orliens'] = rlh.get('liens', [])          # the recorded mortgage chain (open/satisfied + amounts)
@@ -2961,7 +2961,7 @@ def make_tracker(leads):
                 # EQUITY STATE for the county lanes too — same rule, same module, no drift.
                 # This is the path that was hiding 19 VERIFIED-CLEAR Broward leads and 226
                 # Palm Beach ceiling-only chains behind an empty cell.
-                _h = _cgap.stamp(_h, _d.get('case', ''), _CMP_GAP)    # complaint_gap: only ever demotes
+                _h = _cgap.stamp(_h, _d.get('case', ''), _CMP_GAP, _d)    # complaint_gap: only ever demotes
                 _es.apply(_d, _h)
                 if _h and _h.get('liens'):
                     _d['orliens'] = _h.get('liens', [])

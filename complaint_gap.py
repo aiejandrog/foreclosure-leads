@@ -45,7 +45,16 @@ def load(path=None):
         return {}
 
 
-def missing(chain, entry):
+def _fc_counts(entry, lead):
+    """Is `mtg_bp` the foreclosed mortgage? Not on an HOA/Condo case (classify's 'HOA/Condo'), and not
+    when complaint_reader took it from the first Official Records book/page anywhere ('or_fallback'), which on a
+    condo complaint is the Declaration or the claim of lien. Entries read before mtg_bp_src existed still count."""
+    if isinstance(lead, dict) and str(lead.get('ctype') or lead.get('case_type') or '').upper().startswith('HOA'):
+        return False                                   # an association forecloses its lien, not a mortgage
+    return entry.get('mtg_bp_src') != 'or_fallback'
+
+
+def missing(chain, entry, lead=None):
     """-> list of {'what': 'foreclosed mortgage'|basis, 'bp': 'B/P'} the complaint names and the chain lacks."""
     if not isinstance(chain, dict) or not isinstance(entry, dict) or not entry.get('is_complaint'):
         return []
@@ -56,7 +65,7 @@ def missing(chain, entry):
             if b:
                 have.add(b)
     out, seen = [], set()
-    fc = norm_bp(entry.get('mtg_bp'))
+    fc = norm_bp(entry.get('mtg_bp')) if _fc_counts(entry, lead) else None
     if fc and fc not in have:
         out.append({'what': 'foreclosed mortgage', 'bp': '%s/%s' % fc})
         seen.add(fc)
@@ -72,14 +81,14 @@ def missing(chain, entry):
     return out
 
 
-def stamp(chain, case, complaints):
+def stamp(chain, case, complaints, lead=None):
     """Copy of `chain` carrying `cmp_missing` when the complaint names debts the chain lacks.
     Unchanged (same object) when there is no complaint, no chain, or nothing missing."""
     ent = (complaints or {}).get(case)
     if not chain or not isinstance(chain, dict) or not isinstance(ent, dict):
         return chain
     try:
-        gap = missing(chain, ent)
+        gap = missing(chain, ent, lead)
     except Exception:
         return chain
     if not gap:

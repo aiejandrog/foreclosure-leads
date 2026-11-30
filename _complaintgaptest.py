@@ -79,6 +79,23 @@ _t = [0.0]
 CR.time.time = lambda: _t.__setitem__(0, _t[0] + 400) or _t[0]
 CR.run(['MIAMI-DADE'], limit=10, here=_d, today=_dt.date(2026, 11, 29), pause=0, max_minutes=10)
 ck('--max-minutes stops starting new reads once the time is up', 0 < len(_order) < 3, _order)
+# R1-4: a condo/HOA complaint's Declaration book/page is not the foreclosed mortgage.
+import complaint_reader as CR  # noqa: E402
+decl = CR.parse_complaint(['COMPLAINT TO FORECLOSE CLAIM OF LIEN. Unit 4, a condominium according to the Declaration '
+                           'of Condominium recorded in Official Records Book 12345, Page 678, of the Public Records.'])
+ck('a Declaration book/page is read as or_fallback', decl.get('mtg_bp') == '12345/678'
+   and decl.get('mtg_bp_src') == 'or_fallback', decl)
+ck('...and does not demote a clear chain', E.state_of(G.stamp(clear, 'C3', {'C3': decl}), lead) == 'clear')
+mtg = CR.parse_complaint(['COMPLAINT. The mortgage was recorded in Official Records Book 29000, Page 100.'])
+ck('a mortgage-anchored book/page is read as mortgage', mtg.get('mtg_bp_src') == 'mortgage', mtg)
+ck('...and still demotes a clear chain when no lead is given', E.state_of(G.stamp(clear, 'C4', {'C4': mtg}), lead) == 'none')
+ck('an HOA lead skips the foreclosed-mortgage check',
+   G.stamp(clear, 'C4', {'C4': mtg}, {'ctype': 'HOA/Condo'}) is clear)
+ck('a lead with no ctype keeps the check', G.stamp(clear, 'C4', {'C4': mtg}, {}) is not clear)
+ck('a lender lead keeps it', E.state_of(G.stamp(clear, 'C4', {'C4': mtg}, {'ctype': 'Bank/Mortgage'}),
+                                        {'ctype': 'Bank/Mortgage'}) != 'clear')
+ck('an HOA lead still has its missing junior mortgage flagged',
+   [x['what'] for x in G.missing(chain, jr, {'ctype': 'HOA/Condo'})] == ['mortgage'])
 
 print('\n%s' % ('all passed' if not FAIL else '%d FAILED' % len(FAIL)))
 sys.exit(1 if FAIL else 0)

@@ -214,9 +214,13 @@ def parse_complaint(pages):
             out['rate'] = r if 0 < r < 25 else None
         except ValueError:
             pass
-    m = _MTG_BOOKPAGE_RE.search(flat) or _OR_BOOKPAGE_RE.search(flat)
+    m = _MTG_BOOKPAGE_RE.search(flat)
+    src = 'mortgage'
+    if not m:
+        m, src = _OR_BOOKPAGE_RE.search(flat), 'or_fallback'   # any OR book/page: may be a declaration or claim of lien
     if m:
         out['mtg_bp'] = '%d/%d' % (int(m.group(1)), int(m.group(2)))
+        out['mtg_bp_src'] = src
     m = _INSTR_RE.search(flat)
     if m:
         out['mtg_inst'] = m.group(1)
