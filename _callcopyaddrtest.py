@@ -11,6 +11,7 @@ Pins: wpSearchAddr formats each shape below; the Find a number card and the lead
 carry the button; tapping it writes that string to the clipboard; the Whitepages /address/ link is
 unchanged by the refactor (wpStreet now shared as wpStreetFmt).
 """
+import datetime
 import os
 import sys
 import tempfile
@@ -60,7 +61,9 @@ except Exception as e:
 
 
 def lead(case, addr, **kw):
-    d = {'case': case, 'county': 'BROWARD', 'st': 'FC', 'auction': '11/20/2026', 'days': 29, 'tier': 'B', 'score': 50,
+    # sale 29 days out from TODAY: a fixed date expired on 2026-11-20 and dropped the row from every lane
+    _sale = (datetime.date.today() + datetime.timedelta(days=29)).strftime('%m/%d/%Y')
+    d = {'case': case, 'county': 'BROWARD', 'st': 'FC', 'auction': _sale, 'days': 29, 'tier': 'B', 'score': 50,
          'value': 400000, 'owners': 'TEST OWNER ' + case, 'oname': 'Test Owner', 'addr': addr, 'pkey': 'C' + case}
     d.update(kw)
     return d
