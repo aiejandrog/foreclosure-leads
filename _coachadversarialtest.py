@@ -227,6 +227,7 @@ rec('bankruptcy: picks the Florida facts, the numbers and the money-problem grou
     and any(n.startswith('jesse closing') for n in pk), pk)
 OKBK = ("Chapter thirteen pauses it, and about seven in ten who file end up back in foreclosure. "
         "Would later today or first thing tomorrow work better?")
+L = [OPEN, them("My lawyer says chapter 13 would handle it.")]   # not filed: a filed one ends the call (r5)
 res, st, n = run(L, [R("You should file chapter 7 instead."), R(OKBK)])
 rec('bankruptcy: legal advice ("you should file") refused, re-ask shown', res.get('line') == OKBK and n == 2, (res, st))
 res, st, n = run(L, [R("I'd recommend you file again.")] * 2)

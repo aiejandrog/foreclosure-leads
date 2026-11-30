@@ -38,7 +38,10 @@ CASES = [
     ("Before the auction, let's talk.", 12, "filing", "", "", "sale_date"),
     ("With all that equity, he'll show you options.", 12, "fc", "", "", "equity"),
     ("With all that equity, he'll show you options.", 12, "fc", "verified", "", ""),
-    ("So you're not interested in saving your property, or the equity you've got in it?", 12, "fc", "", "", ""),
+    (S.AI_CHALLENGE[0], 12, "fc", "", "", ""),
+    (S.AI_CHALLENGE[1], 12, "fc", "", "", ""),
+    (S.AI_CHALLENGE_EQ[0], 12, "fc", "", "", "equity"),       # the equity version is only for a verified lead
+    (S.AI_CHALLENGE_EQ[0], 12, "fc", "verified", "", ""),
     ("Whatever you've got in the place, he'll go over it.", 12, "fc", "", "", ""),
     ("He'll ask the court for more time for you.", 12, "fc", "", "", "advisor_acts"),
     ("One option is to ask the court for more time, he'll walk you through it.", 12, "fc", "", "", ""),

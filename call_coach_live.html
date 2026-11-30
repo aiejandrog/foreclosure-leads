@@ -916,7 +916,7 @@ function fcKeepLine(cur, j){
    - the phrase carrying the key word (equity, the sale, free, the hour) is slower and a touch louder
    - a short agreement up front ("Keep him,") is quick and warm; there is a beat before every ask */
 var FC_TONE_KEY=/\b(equity|sale|auction|foreclos\w*|court|bank|free|no fee|nothing|five minutes|more time|options?|offer|backup|ten|four|six|noon|tomorrow|today|tonight|this (?:afternoon|evening|morning)|save my number|money problem)\b/i;
-var FC_TONE_HARD=/not interested in saving|what'?s the backup|who'?s actually|what happens (?:if|when)|what'?s (?:the|your) plan/i;
+var FC_TONE_HARD=/not interested in saving|still on the table for the house|what'?s the backup|who'?s actually|what happens (?:if|when)|what'?s (?:the|your) plan/i;
 var FC_TONE_ASK=/\b(?:sound|work|good|fair|ten|four|six|noon|tomorrow|today|tonight|morning|afternoon|evening)\b[^?]*\?$/i;
 function fcTone(line, type, step){
   var parts=String(line||'').match(/[^.?!,:;]+[.?!,:;]*\s*/g)||[], out=[];

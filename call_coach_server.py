@@ -147,7 +147,7 @@ AI_STEPS = [
     ("solution", "What they've tried", "Find out the plan they are counting on and what part of it is actually in writing."),
     ("consequence", "Consequence", "Make them picture the morning after the date if the plan is late or not in writing."),
     ("bridge", "Bridge", "Name the gap in one sentence, in their words: what they want, and the piece of the plan that is not covered."),
-    ("close", "Book the advisor", "Five minutes with our senior advisor closes that gap. Then the time: later today or first thing tomorrow, once; after that a specific hour."),
+    ("close", "Book the advisor", "Five minutes with our senior advisor closes that gap. Then the time: later today or first thing tomorrow, once; after that, what time they are done today."),
     ("booked", "Lock the time", "Repeat the day and time back, ask them to save your number, and end the call."),
 ]
 AI_STEP_IDS = [x[0] for x in AI_STEPS]
@@ -187,27 +187,27 @@ AI_SYSTEM = (
     "many times they say it (see NEVER FOLD). A scam, who are you: public court record, not the lender, not "
     "buying, no fee. Giving up, 'let them take it': agree, then that the consultation also covers leaving on "
     "their own terms with something in their pocket.\n"
-    "- time: step booked. If they gave a day but no hour ('call me tomorrow'), YOU name the hour, do not ask "
-    "for one. Then tell them to save the number.\n"
-    "CHECKMATE. Never put the ball in their court and let them decide things; they just don't answer. So:\n"
-    "- YOU PICK THE TIME. Never 'what time are you done?', 'morning or after lunch?', 'what hour is best?', "
-    "'tell me a time'. Name one specific hour and ask if it works: 'How does ten tomorrow morning sound?' "
-    "'I've got him at four today. Does that work?' If they said tomorrow, it is ten tomorrow morning; if they "
-    "said today or later, it is four this afternoon; if they said nothing, it is ten tomorrow morning. If "
-    "they push back on the hour, name one other hour.\n"
+    "- time: step booked. If they gave a day but no hour ('call me tomorrow'), ask what time that day works "
+    "for them ('What time tomorrow works best for you?'). Then tell them to save the number.\n"
+    "CHECKMATE. Never put the ball in their court with an open question; they just don't answer. So:\n"
+    "- YOU OFFER THE TWO TIMES, THEY PICK THE HOUR. Never an open 'when is good for you?', and never a clock hour "
+    "nobody said ('ten tomorrow', 'four today'): an hour you make up is cut from the line before it is shown. "
+    "Offer the two times: 'Would later today or first thing tomorrow work better?' Once they pick the day, ask "
+    "what time that day works for them. If they name an hour, say their hour back.\n"
     "- THE MOMENT THEY SAY WHAT THEY WANT AND IT IS SOMETHING THE ADVISOR HANDLES (an offer or a buyer, more time, a "
     "loan, a way to keep it, a way out with money), that is the close. No more questions about their "
-    "situation, no explaining. One short sentence that it is exactly what he does, then your hour: 'That "
-    "is exactly what he looks at. How does ten tomorrow morning sound?'\n"
+    "situation, no explaining. One short sentence that it is exactly what he does, then the two times: 'That "
+    "is exactly what he looks at. Would later today or first thing tomorrow work better?'\n"
     "- A yes, an okay, a 'fine', a 'sure', a 'call me tomorrow' is a YES. Never answer a yes with a reason "
-    "or an objection answer. Book it: the hour, then 'save my number and read it back to me'.\n"
+    "or an objection answer. Book it: their hour (or what time that day works for them), then 'save my number "
+    "and read it back to me'.\n"
     "- A closing line is twenty-five words or fewer.\n"
     "- stop: confirm they are off the list and say goodbye. This is the only way a call ends.\n"
     "NEVER FOLD. A person who is still on the phone is still deciding, and 'not interested' is a reflex, not a "
     "decision; a plain 'No' is not a request to be taken off the list. Unless TYPE is stop you never say goodbye, "
     "never offer to leave them be or let them go, never say 'take care', and never mention taking them off a list. "
     "The FIRST time they say they are not interested, the line is always the challenge, said calm and curious, as "
-    "a real question: 'So you're not interested in saving your property, or the equity you've got in it?' After "
+    "a real question that assumes they care and ties it down (the exact words come with the line). After "
     "that, a new angle each time (the angles come with the line when it is that moment), then back to the ask.\n"
     "Stay warm and unbothered while you do it. Never argue, never guilt them, never raise the stakes with "
     "fear. Persistent and friendly, not pushy.\n"
@@ -458,6 +458,9 @@ def playbook_text():
         except OSError:
             return ""
         body = re.split(r"(?m)^---\s*$", raw)[-1]
+        # The note's "Worst case, you hang up knowing..." sentence is words AI_SYSTEM's NEVER SAY forbids (and
+        # _AI_WEAK rejects); dropped here so the model never sees the contradiction. Delete it from the note.
+        body = re.sub(r"\s*Worst case,? you hang up[^.!?\"\n]*[.!?]", "", body, flags=re.I)
         _playbook.update(mtime=mt, text=re.sub(r"\[\[([^\]|]+)(\|[^\]]+)?\]\]", r"\1", body).strip()[:40000])
     return _playbook["text"]
 
@@ -977,8 +980,7 @@ def fact_check(line, days=None, lane="", eq="", convo=""):
     if str(eq or "").lower() != "verified" and re.search(
             r"\b(?:your|the|that|all that|plenty of|lot of|some) equity\b|\bmoney (?:in|left in) (?:it|the house|the place|your house)\b"
             r"|\bmoney in your pocket\b|\b(?:money|cash) out of (?:it|the house|the place|your house)\b"
-            r"|\bwalk away with (?:money|cash|something|a check)\b", s, re.I) \
-            and not re.search(r"not interested in saving your property, or the equity you['’]ve got in it", s, re.I):
+            r"|\bwalk away with (?:money|cash|something|a check)\b", s, re.I):
         return "equity", ("it says or implies they have equity, which nobody has verified. Say 'whatever you've got in the "
                           "place' or 'if there's equity in it, he'll tell you'.")
     return "", ""
@@ -1012,11 +1014,15 @@ def close_cap(line, asked, convo, lang=""):
     out = " ".join(kept).strip()
     if out:
         return out
-    if str(lang or "").lower().startswith("es"):
-        return ("Lo dejo tranquilo. Guarde mi número, y el día que el plan se atrase aunque sea un día, "
-                "ese día me llama. ¿Le parece justo?")
-    return ("I'll leave you alone. Save my number, and the day the plan slips even one day, "
-            "that's the day you call me. Fair enough?")
+    return WALKAWAY[1 if str(lang or "").lower().startswith("es") else 0]
+
+
+# close_cap's polite exit once the close is retired. It reads like a fold ("leave you alone"), so folds()
+# lets these exact lines through: the cap chose them on purpose, the model did not give up.
+WALKAWAY = ("I'll leave you alone. Save my number, and the day the plan slips even one day, "
+            "that's the day you call me. Fair enough?",
+            "Lo dejo tranquilo. Guarde mi número, y el día que el plan se atrase aunque sea un día, "
+            "ese día me llama. ¿Le parece justo?")
 
 
 def one_question(line):
@@ -1110,9 +1116,53 @@ _AI_FOLD = re.compile(r"leave you be|let you go|leave it there|leave you alone|t
 
 
 _AI_NOTINT = re.compile(r"not (even |really |that |at all )*interested|no interest in|no me interesa|no estoy interesad", re.I)
-_AI_CHALLENGED = re.compile(r"not interested in saving|no le interesa salvar", re.I)
-AI_CHALLENGE = ("So you're not interested in saving your property, or the equity you've got in it?",
-                "¿Entonces no le interesa salvar su propiedad, ni el patrimonio que tiene en ella?")
+
+# A FILED BANKRUPTCY ENDS THE CALL. Call Mode's unchecked-bankruptcy waiver (2026-10-13, attorney approved):
+# "Have you filed for bankruptcy?" and a yes ends the call and is marked Do Not Contact. So a homeowner who
+# says they filed, or answers yes to that question, gets the fixed end-of-call line, not a pitch. This is a
+# route on what they said; it does not touch _AI_STOP (the suppression surface) and writes nothing: marking
+# Do Not Contact stays the caller's button in Call Mode. "I'm filing next week" is a plan, not a filing.
+_AI_BKFILED = re.compile(r"\bfiled\b[^.?!]{0,30}\b(?:bankrupt\w*|chapter\s*(?:7|13|seven|thirteen))\b"
+                         r"|\b(?:declared|in|under)\s+(?:a\s+)?(?:bankruptcy|chapter\s*(?:7|13|seven|thirteen))\b(?!\s+(?:attorney|lawyer|law))"
+                         r"|\b(?:bankruptcy|chapter\s*(?:7|13|seven|thirteen))\s+(?:is|was|got|has been|already)\s+(?:already\s+)?filed\b"
+                         r"|(?:me|nos|se)\s+declar\w*\s+en\s+(?:bancarrota|quiebra)"
+                         r"|\b(?:estoy|estamos|est[aá]|estan|están)\s+en\s+(?:bancarrota|quiebra|(?:el\s+)?cap[ií]tulo\s*(?:7|13|siete|trece))"
+                         r"|\b(?:present|radic|somet|declar)[eéa]\w*\b[^.?!]{0,30}\b(?:bancarrota|quiebra|cap[ií]tulo\s*(?:7|13|siete|trece))", re.I)
+# Words just before the match that make it not a filing: "never filed", "haven't filed", "should have filed".
+_AI_BKNOT = re.compile(r"\b(?:never|not|no|haven['’]?t|hasn['’]?t|didn['’]?t|wasn['’]?t|aren['’]?t|nunca|"
+                       r"should(?:['’]ve| have)|could(?:['’]ve| have)|would(?:['’]ve| have)|thinking|plan\w*|going to|"
+                       r"gonna|might|maybe|if|about to|pensando|vamos a|voy a|si)\b[^.?!,]{0,25}$", re.I)
+_AI_BKASK = re.compile(r"\b(?:have|did|has|had)\s+(?:you|y'?all|anyone|either of you)\s+(?:ever\s+|already\s+)?file[ds]?\b[^?]{0,40}"
+                       r"(?:bankrupt|chapter)|\bha\w*\s+(?:usted\s+)?(?:declarado|presentado|radicado|hecho)[^?]{0,40}"
+                       r"(?:bancarrota|quiebra|cap[ií]tulo)|\bse ha declarado en (?:bancarrota|quiebra)", re.I)
+_AI_BKYES = re.compile(r"^\W*(?:yes|yeah|yep|yup|we did|i did|we have|i have|uh huh|s[ií]|claro|ya)\b", re.I)
+AI_BK_FILED = ("Thank you for telling me. I'll note that, and we won't call you again.",
+               "Gracias por decírmelo. Lo anoto, y no lo volvemos a llamar.")
+
+
+def bk_filed(last_said, before=""):
+    """True when the homeowner's last words say a bankruptcy was filed, or say yes right after `before` (the
+    caller's line or the line on screen) asked whether they filed."""
+    t = str(last_said or "")
+    for m in _AI_BKFILED.finditer(t):
+        if not _AI_BKNOT.search(t[:m.start()][-60:]):
+            return True
+    return bool(_AI_BKYES.search(t) and _AI_BKASK.search(str(before or ""))
+                and not re.search(r"\b(?:not|never|haven['’]?t|didn['’]?t)\b|\bno\b", t, re.I))
+# The first "not interested" gets this, word for word. It assumes they care and ties it down (one question,
+# ends on "right?"), promises no outcome ("saving" was one), hands them no either/or, and claims equity only
+# on a lead whose equity is verified. The old wording stays in _AI_CHALLENGED so a call already past it is
+# not challenged twice.
+_AI_CHALLENGED = re.compile(r"not interested in saving|no le interesa salvar|still on the table for the house|"
+                            r"qu[eé] opciones le quedan con la casa", re.I)
+AI_CHALLENGE = ("You'd at least want to know what's still on the table for the house before the court decides it "
+                "for you, right?",
+                "Por lo menos querrá saber qué opciones le quedan con la casa antes de que la corte decida por "
+                "usted, ¿verdad?")
+AI_CHALLENGE_EQ = ("You'd at least want to know what's still on the table for the house, and the equity you've built "
+                   "in it, before the court decides it for you, right?",
+                   "Por lo menos querrá saber qué opciones le quedan con la casa, y con el patrimonio que tiene en "
+                   "ella, antes de que la corte decida por usted, ¿verdad?")
 
 
 # THE PLAN FACT. The numbers and the attorney questions are in the playbook, and the model would not
@@ -1200,22 +1250,24 @@ def mate_hint(last_said, given):
         return ("\n\nIT IS ALREADY BOOKED for " + _bk[-1].lower() + " and they just confirmed it. TYPE: time, STEP: booked. Your "
                 "SAY, fifteen words or fewer: they are set for that hour, pick up when he calls, and thank them. Do NOT "
                 "name any other hour and do NOT ask them to save or read back a number again.")
-    hour = "four this afternoon" if re.search(r"\b(today|tonight|later|this (afternoon|evening)|after work|hoy|esta tarde)\b", last_said, re.I) else "ten tomorrow morning"
+    # The coach never names an hour itself: repair_time cuts any hour nobody said, so the hint asks for theirs.
+    day = "today" if re.search(r"\b(today|tonight|later|this (afternoon|evening)|after work|hoy|esta tarde)\b", last_said, re.I) else "tomorrow"
     if asked_already and _AI_DAYWORD.search(last_said) and not re.search(r"\b(not|can'?t|cannot|won'?t|never|don'?t)\b", last_said, re.I):
         return ("\n\nTHEY GAVE YOU A DAY. That is a yes. TYPE: time, STEP: booked. Your SAY, twenty-five words or fewer: "
-                "name the hour yourself (" + hour + ", unless they named an hour, then use theirs), say the senior "
-                "advisor calls them right then, and tell them to save your number and read it back. Do NOT ask what "
-                "hour, do NOT give a reason, do NOT say the sale could come first.")
+                "if they named an hour, say their hour back, say the senior advisor calls them right then, and tell them "
+                "to save your number and read it back. If they did not name an hour, ask only what time works for them "
+                "('What time " + day + " works best for you?'). Never name an hour yourself, do NOT give a reason, do NOT "
+                "say the sale could come first.")
     if asked_already and _AI_YESWORD.search(last_said) and len(last_said.split()) <= 8:
-        return ("\n\nTHEY SAID YES. TYPE: time, STEP: booked. Your SAY, twenty-five words or fewer: name the hour yourself ("
-                + hour + "), say the senior advisor calls them then, and tell them to save your number and read it "
-                "back. No reason, no question except 'that work?'.")
+        return ("\n\nTHEY SAID YES. TYPE: time, STEP: booked. Your SAY, twenty-five words or fewer: say the senior advisor "
+                "will call them, and ask what time works best for them (the day they picked, if they picked one). Never "
+                "name an hour yourself. No reason.")
     if _AI_WANT.search(last_said) and "exactly what he" not in used.lower() and not (_AI_LOANQ.search(last_said) and "?" in last_said):
         return ("\n\nCHECKMATE. They just told you what they want, and it is what the senior advisor does. Do not ask "
                 "another question about their situation and do not explain. Your SAY, thirty words or fewer: pick up "
                 "their want in their words, one flat sentence that it is exactly what he does (he lays out whether a buyer makes sense, "
-                "he asks the court for more time, he works with the lenders), then name the hour: 'How does "
-                + hour + " sound?' STEP: close.")
+                "he asks the court for more time, he works with the lenders), then the two times: 'Would later today or "
+                "first thing tomorrow work better?' STEP: close.")
     return ""
 
 
@@ -1334,8 +1386,8 @@ AI_STOCK = [
     (r"blowing up", "your phone's been blowing up", 1), (r"telephone pole", "sign on a telephone pole", 1),
     (r"show up with (money|stories)", "buyers who show up with money, not stories", 1),
     (r"fill out paperwork|filling out paperwork", "lenders who like paperwork", 1),
-    (r"what time are you done", "what time are you done today (never ask this: name the hour yourself)", 0),
-    (r"morning or (after|afternoon)|what hour|tell me a time|give me a time", "asking them to pick the hour (name it yourself)", 0),
+    (r"what time are you done", "what time are you done today", 1),
+    (r"morning or (after|afternoon)|tell me a time|give me a time", "an open 'tell me a time' (offer the two times instead)", 0),
     (r"call(s)? you right then|call you then", "so he can call you right then", 1),
     (r"what time (today )?works", "what time works", 1),
     (r"what are you going to do", "what are you going to do", 2),
@@ -1349,15 +1401,15 @@ AI_STOCK = [
     (r"let me ask you this", "let me ask you this", 1),
     (r"so here.?s what i.?d want for you", "so here's what I'd want for you", 1),
 ]
+# No clock hour in these: the coach offers the two times and the homeowner names the hour (repair_time
+# cuts an hour nobody said, so a close with "ten tomorrow" in it was rewritten every time).
 AI_CLOSES = (
-    "How does ten tomorrow morning sound?",
-    "I've got him at four this afternoon. Does that work?",
-    "He's open at ten tomorrow. I'll put you down for ten.",
-    "Let's do four today, right after work. Good?",
-    "Ten tomorrow morning, he calls you. That work?",
-    "I can have him call you within the hour. Does that work?",
-    "Five minutes against the house, that's a fair trade. Ten tomorrow morning?",
-    "Let's get it on his calendar so it's done. Four today?",
+    "Would later today or first thing tomorrow work better?",
+    "What time are you done today? He calls you right then.",
+    "Let's get it on his calendar so it's done. Today or tomorrow, which is easier?",
+    "Five minutes against the house, that's a fair trade. Later today, or first thing tomorrow?",
+    "What time tomorrow works best for you?",
+    "Pick the time that's easy for you today, and he calls you right then.",
 )
 
 
@@ -1454,6 +1506,8 @@ def no_praise(line):
 
 def folds(res):
     """True when a line gives up on the call: a goodbye, or reading their words as a stop request."""
+    if res.get("line") in WALKAWAY:
+        return False                    # close_cap's own polite exit after the cap, not the model giving up
     return res.get("type") == "stop" or (res.get("type") != "time" and bool(_AI_FOLD.search(res.get("line", ""))))
 
 
@@ -1598,8 +1652,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     if str(eq or "").lower() != "verified":
         system += ("\n\nEQUITY IS NOT VERIFIED ON THIS LEAD. Never say or imply that they have equity, that the house "
                    "has equity in it, or that there is money in it for them. Say 'whatever you've got in the place' or "
-                   "'what you've put into it', or 'if there's equity in it, he'll tell you'. The one fixed line "
-                   "'So you're not interested in saving your property, or the equity you've got in it?' is allowed.")
+                   "'what you've put into it', or 'if there's equity in it, he'll tell you'.")
     system += ("\n\nNEVER PUT WORDS IN THEIR MOUTH. Do not say 'so you know about the case' or 'so you already "
                "heard' unless they said exactly that. If they said they did not know, your line starts from that.")
     lane = str(lane or "").lower()
@@ -1724,6 +1777,15 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     if _AI_META.search(last_said):
         st["why"] = "meta"
         return done({})                # the callers are talking about the script: keep what is on screen
+    # A FILED BANKRUPTCY: the fixed end-of-call line, no model call, no pitch (see _AI_BKFILED).
+    if not rows[-1].startswith("CALLER") and bk_filed(
+            last_said, " ".join([rows[-2].split(": ", 1)[-1] if len(rows) > 1 else "", shown])):
+        st["bkfiled"] = 1
+        res = {"line": AI_BK_FILED[1 if str(lang).lower().startswith("es") else 0], "step": "close",
+               "of": len(AI_STEPS), "type": "stop", "heard": last_said[:200]}
+        res["n"] = AI_STEP_IDS.index("close") + 1
+        res["name"] = AI_STEPS[res["n"] - 1][1]
+        return done(res)
     if not rows[-1].startswith("CALLER"):
         _given = [x for x in prior + [shown] if x]
         _ph = mate_hint(last_said, _given) or plan_hint(last_said, prior + [shown], when)
@@ -1825,7 +1887,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     if (_AI_NOTINT.search(last_said) and not _AI_STOP.search(said)
             and not any(_AI_CHALLENGED.search(x or "") for x in prior + [shown])):
         es = str(lang).lower().startswith("es")
-        res = {"line": AI_CHALLENGE[1 if es else 0], "step": (res or {}).get("step") or "close", "of": len(AI_STEPS),
+        res = {"line": (AI_CHALLENGE_EQ if str(eq or "").lower() == "verified" else AI_CHALLENGE)[1 if es else 0], "step": (res or {}).get("step") or "close", "of": len(AI_STEPS),
                "type": "objection", "heard": last_said[:200]}
         res["n"] = AI_STEP_IDS.index(res["step"]) + 1
         res["name"] = AI_STEPS[res["n"] - 1][1]

@@ -347,7 +347,7 @@ with tempfile.TemporaryDirectory() as d:
         # The challenge: the first "not interested" of a call gets his question, whatever the model wrote.
         AI['reply'] = work
         j8 = suggest(no)[1]
-        chk(j8.get('line') == "So you're not interested in saving your property, or the equity you've got in it?" and j8.get('type') == 'objection',
+        chk(j8.get('line') == "You'd at least want to know what's still on the table for the house before the court decides it for you, right?" and j8.get('type') == 'objection',
             'the first "not interested" gets the challenge question: %s' % j8.get('line'))
         req = urllib.request.Request('http://127.0.0.1:%d/api/suggest' % port, headers={'Content-Type': 'application/json'},
                                      data=json.dumps({'lines': no, 'asked': [j8.get('line')]}).encode())
@@ -480,7 +480,8 @@ with tempfile.TemporaryDirectory() as d:
         req = urllib.request.Request('http://127.0.0.1:%d/api/suggest' % port, headers={'Content-Type': 'application/json'},
                                      data=json.dumps({'lines': [{'spk': 'them', 'text': 'Okay. So you could call me tomorrow.'}], 'asked': ['Five minutes with our senior advisor. Later today or first thing tomorrow?']}).encode())
         j18 = json.loads(urllib.request.urlopen(req, timeout=15).read()); sb18 = ALLMSG(AI['seen'][-1])
-        chk('THEY GAVE YOU A DAY' in sb18 and 'ten tomorrow morning' in sb18 and 'Do NOT ask what' in sb18, '"call me tomorrow" after the ask is a booking: the model is told to name the hour itself')
+        chk('THEY GAVE YOU A DAY' in sb18 and 'What time tomorrow works best' in sb18 and 'Never name an hour yourself' in sb18
+            and 'ten tomorrow morning' not in sb18, '"call me tomorrow" after the ask is a booking: the model asks their hour, never names one')
         chk(AI['seen'][-1]['body'].get('model') == 'deepseek-v4-1-flash' and j18.get('model') == 'deepseek-v4-1-flash', 'a moment the server already knows goes to the fast model: %s' % AI['seen'][-1]['body'].get('model'))
         def sug3(text, asked):
             req = urllib.request.Request('http://127.0.0.1:%d/api/suggest' % port, headers={'Content-Type': 'application/json'},
@@ -501,7 +502,8 @@ with tempfile.TemporaryDirectory() as d:
         chk('CHECKMATE.' in ALLMSG(AI['seen'][-1]) and 'exactly what he does' in ALLMSG(AI['seen'][-1]), 'naming a want the advisor delivers is the close: no more questions')
         suggest2([{'spk': 'them', 'text': 'My ex wife is on the deed and she will not sign.'}])
         chk(AI['seen'][-1]['body'].get('model') == 'claude-sonnet-5-5', 'a moment nobody scripted goes to Sonnet: %s' % AI['seen'][-1]['body'].get('model'))
-        chk('YOU PICK THE TIME' in ALLMSG(AI['seen'][-1]), 'the model is told to name the hour, never ask for one')
+        chk('YOU OFFER THE TWO TIMES, THEY PICK THE HOUR' in ALLMSG(AI['seen'][-1]) and 'How does ten tomorrow' not in ALLMSG(AI['seen'][-1]),
+            'the prompt matches repair_time: two times offered, the homeowner picks the hour')
         AI['reply'] = 'SKIP'
         chk(suggest(talk)[1].get('line') == '', 'SKIP (the caller spoke last) shows nothing')
         n_seen = len(AI['seen'])
