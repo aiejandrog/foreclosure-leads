@@ -262,7 +262,7 @@ rec('each seat page prints its own Find a number count (a count, no lead)',
     "LOOKUPN=__LOOKUPN__" in SRC and "lookupn=_lk_mine" in SRC)
 
 print('\nFIND A NUMBER: SHOW ALL, HAS EQUITY')
-H5 = 'var LKSHOW = 200, LKEQ = false, LKSALE = false, LKSKIPPED = false, LKVACANT = false, LKFOCUS = null, LKDRAFT = {}, NO_SALE = 9999;\nfunction lkSkippedRows(){ return []; } function lkVacantRows(){ return []; }\n' + ''.join(grab_fn(n) for n in ('isBalloon', 'isEquity', 'isRecordedEquity', '_lkSoon', 'lookupList')) + r"""
+H5 = 'var LKSHOW = 200, LKEQ = false, LKSALE = false, LK30 = false, LKSKIPPED = false, LKVACANT = false, LKFOCUS = null, LKDRAFT = {}, NO_SALE = 9999;\nfunction lkSkippedRows(){ return []; } function lkVacantRows(){ return []; }\nvar SEAT_ALL = false; function _seat(){ return null; }\nfunction isEq30(r){ return isEquity(r) && (_eqPct(r) || 0) >= 0.30; }\n' + ''.join(grab_fn(n) for n in ('isBalloon', 'isEquity', 'isRecordedEquity', '_eqPct', '_lkSoon', 'lookupList')) + r"""
 function esc(x){ return String(x); } function head(){ return ''; } function ownerLabel(r){ return r.c; }
 function propertyLabel(){ return ''; } function _bView(){ return {auction:''}; } function fileLinks(){ return []; }
 function wpeAddrs(){ return []; } function _lkGroup(){ return 3; } function wpBlock(){ return ''; } function mailOnFileBtn(){ return ''; } function wpcBtn(){ return ''; } function wpCopyBtn(){ return ''; } function lkAsDial(r){ return r; } function money(x){ return String(x); } function _lkPickHtml(){ return ''; }
