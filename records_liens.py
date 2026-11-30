@@ -566,18 +566,31 @@ def adds_debt_only(r0, r1):
     """True when r1 keeps every open lien of r0 at least as large, and no debt total went down."""
     def opens(r):
         return {(o.get('bp'), o.get('d')): o.get('amt') or 0 for o in r.get('liens') or () if o.get('st') == 'OPEN'}
+
+    def senior(r):
+        return (r.get('surv') or 0) - (r.get('juniors_post') or 0)
     o0, o1 = opens(r0), opens(r1)
     if any(k not in o1 or o1[k] < v for k, v in o0.items()):
         return False
     return (r1.get('subdiv') == r0.get('subdiv') and bool(r1.get('parcel_found')) >= bool(r0.get('parcel_found'))
             and all((r1.get(k) or 0) >= (r0.get(k) or 0) for k in
-                    ('surv', 'junior', 'mtg_open_unpriced', 'hoa_open', 'code_open', 'irs_open', 'other_open_unpriced')))
+                    ('surv', 'junior', 'mtg_open_unpriced', 'hoa_open', 'code_open', 'irs_open', 'other_open_unpriced'))
+            # an added OLDER mortgage can become the foreclosing loan and turn the seniors into juniors:
+            # surv rises while the surviving senior (foreclosure_leads._senior_surviving) falls to 0
+            and senior(r1) >= senior(r0)
+            and (r1.get('first_bp') == r0.get('first_bp') or (r1.get('first_est') or 0) >= (r0.get('first_est') or 0)))
 
 
 def apply_narrowed(res, entry, models, folio, judg, an_kw):
     """`res` with the narrowed mortgages added when that only adds debt. 'capped' stays True."""
-    seen = {_rec_key(r) for r in models} - {None}
-    extra = [r for r in (entry.get('models') or ()) if _rec_key(r) is None or _rec_key(r) not in seen]
+    def key(r):                                         # no book/page or CFN: the whole row is the key
+        return _rec_key(r) or json.dumps(r, sort_keys=True, default=str)
+    seen = {key(r) for r in models}
+    extra = []
+    for r in entry.get('models') or ():
+        if key(r) not in seen:
+            seen.add(key(r))
+            extra.append(r)
     out = res
     if extra:
         res1 = dict(res, **analyze(list(models) + extra, folio, judg, **an_kw))

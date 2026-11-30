@@ -106,6 +106,35 @@ class UnitTests(Base):
         self.assertEqual(sum(o['amt'] for o in out['liens'] if o['st'] == 'OPEN'),
                          sum(o['amt'] for o in res['liens'] if o['st'] == 'OPEN'))
 
+    def test_an_older_mortgage_that_moves_the_foreclosing_loan_is_refused(self):
+        # skeptic repro: deed 2014, open 300k (2015) + 100k (2020), judgment 110k. The 100k is the
+        # foreclosing loan and the 300k survives as a senior. A narrowed 110k dated 12/20/2014 would
+        # take over as the foreclosing loan, turn the 300k into a junior and drop the surviving
+        # senior 300k -> 0 while surv and junior both rise. It must be rejected.
+        models = [rec(1, '06/01/2014', 'DEED - DED', ('25000', '1'), FOLIO),
+                  rec(2, '01/15/2015', 'MORTGAGE - MOR', ('25100', '1'), FOLIO, amt=300000),
+                  rec(3, '05/05/2020', 'MORTGAGE - MOR', ('31000', '1'), FOLIO, amt=100000)]
+        res = RL.analyze(models, FOLIO, 110000)
+        self.assertEqual(res['surv'] - res['juniors_post'], 300000)
+        older = rec(4, '12/20/2014', 'MORTGAGE - MOR', ('25050', '1'), FOLIO, amt=110000)
+        res1 = dict(res, **RL.analyze(models + [older], FOLIO, 110000))
+        self.assertEqual(res1['surv'] - res1['juniors_post'], 0)     # the hole the check closes
+        self.assertFalse(RL.adds_debt_only(res, res1))
+        out = RL.apply_narrowed(dict(res), {'date': '2026-11-29', 'n': 1, 'models': [older]},
+                                models, FOLIO, 110000, {})
+        self.assertEqual(out['capped_narrowed']['added'], 0)
+        self.assertEqual(out['surv'] - out['juniors_post'], 300000)
+        self.assertEqual(out['first_bp'], res['first_bp'])
+
+    def test_keyless_rows_are_deduped(self):
+        models = full()
+        res = RL.analyze(models, FOLIO, 90000)
+        nokey = dict(NEW_MTG, reC_BOOK='', reC_PAGE='')
+        out = RL.apply_narrowed(dict(res), {'date': '2026-11-29', 'n': 2, 'models': [nokey, dict(nokey)]},
+                                models, FOLIO, 90000, {})
+        self.assertLessEqual(out['capped_narrowed']['added'], 1)
+        self.assertEqual(sum(1 for o in out['liens'] if o.get('amt') == 250000), 1 if out['capped_narrowed']['added'] else 0)
+
     def test_turnstile_url_carries_date_and_doc_type(self):
         # the default fetch must put both on the standardsearch URL (blank before this fix)
         seen = {}
