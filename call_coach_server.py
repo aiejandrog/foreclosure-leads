@@ -1140,13 +1140,23 @@ AI_BK_FILED = ("Thank you for telling me. I'll note that, and we won't call you 
                "Gracias por decírmelo. Lo anoto, y no lo volvemos a llamar.")
 
 
+_AI_BKQ = re.compile(r"(?:what|how|would|will|could|can|does|do|is|are|should|if|when|why|which|qu[eé]|c[oó]mo|si|cu[aá]ndo|puedo|se puede)\b", re.I)
+
+
 def bk_filed(last_said, before=""):
     """True when the homeowner's last words say a bankruptcy was filed, or say yes right after `before` (the
     caller's line or the line on screen) asked whether they filed."""
     t = str(last_said or "")
     for m in _AI_BKFILED.finditer(t):
-        if not _AI_BKNOT.search(t[:m.start()][-60:]):
-            return True
+        if _AI_BKNOT.search(t[:m.start()][-60:]):
+            continue
+        # a QUESTION about bankruptcy ("What happens in chapter 13?", "If I file chapter 7...") is not a filing
+        a = max(t.rfind(c, 0, m.start()) for c in ".?!\n") + 1
+        b = min([i for i in (t.find(c, m.end()) for c in ".?!\n") if i >= 0] or [len(t)])
+        sent = t[a:b + 1].strip()
+        if sent.endswith("?") or t[a:].lstrip().startswith("¿") or _AI_BKQ.match(sent):
+            continue
+        return True
     return bool(_AI_BKYES.search(t) and _AI_BKASK.search(str(before or ""))
                 and not re.search(r"\b(?:not|never|haven['’]?t|didn['’]?t)\b|\bno\b", t, re.I))
 # The first "not interested" gets this, word for word. It assumes they care and ties it down (one question,

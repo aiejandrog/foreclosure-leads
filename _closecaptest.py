@@ -136,7 +136,8 @@ rec('r5: the Spanish walk-away passes too', res.get('line') == S.WALKAWAY[1] and
 rec('r5: a model-written "leave you alone" is still a fold', S.folds({'type': 'objection', 'line': "Okay, I'll leave you alone then."}))
 
 # (5) a filed bankruptcy: the fixed end-of-call line, no pitch, no model call
-for said in ('We filed chapter 13 last month, so it is handled.', 'I already filed for bankruptcy.', "We're in chapter 7 right now."):
+for said in ('We filed chapter 13 last month, so it is handled.', 'I already filed for bankruptcy.', "We're in chapter 7 right now.",
+             'We filed chapter 13. What happens now?'):
     res, st, n = run([TH(said)], [R('Seven in ten end up back in foreclosure. Later today?')])
     rec('r5: filed bankruptcy ends the call: %s' % said, res.get('line') == S.AI_BK_FILED[0] and res.get('type') == 'stop' and n == 0, (res, n))
 res, st, n = run([YO('Have you filed for bankruptcy?'), TH('Yes.')], [R('x')])
@@ -144,7 +145,10 @@ rec('r5: yes to "have you filed for bankruptcy?" ends the call', res.get('line')
 res, st, n = run([TH('Me declaré en bancarrota el mes pasado.')], [R('x')], lang='es-US')
 rec('r5: Spanish filed bankruptcy -> the Spanish end line', res.get('line') == S.AI_BK_FILED[1] and n == 0, (res, n))
 for said, before in (('I am filing bankruptcy next week.', ''), ('I never filed for bankruptcy.', ''), ('Yes.', 'Do you live there?'),
-                     ("No, we haven't.", 'Have you filed for bankruptcy?')):
+                     ("No, we haven't.", 'Have you filed for bankruptcy?'),
+                     ('What happens in chapter 13?', ''), ('Under chapter 7 would I lose the house?', ''),
+                     ('If I declared bankruptcy, would that stop it?', ''), ('Is it better to be in chapter 13 or chapter 7?', ''),
+                     ('¿Qué pasa si me declaro en bancarrota?', ''), ('Do people in chapter 13 keep the house', '')):
     rec('r5: not a filing: %r' % said, not S.bk_filed(said, before))
 res, st, n = run([TH('I am filing bankruptcy next week.')], [R('About seven in ten who file end up back in foreclosure. What is plan B?')])
 rec('r5: a planned filing still goes to the model', n == 1 and res.get('line', '').startswith('About seven in ten'), (res, n))
