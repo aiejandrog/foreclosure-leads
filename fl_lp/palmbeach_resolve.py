@@ -522,7 +522,7 @@ def resolve_pagis_name(rec, names=None, q=None, enrich=None):
 def _resolve_name(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name'):
     owner = rec.get('owner') or ''
     qs = queries(owner, co_no)
-    hits, tried, unreachable = [], [], True
+    hits, tried, unreachable, full = [], [], True, False
     for i, q in enumerate(qs):
         got = roll_name(q, fetch, co_no)
         tried.append(q)
@@ -536,7 +536,7 @@ def _resolve_name(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name'):
             return {'confidence': 'none', 'candidates': [],
                     'evidence': 'state roll: %r is too common to search by last name alone' % q}
         if got:
-            hits = got
+            hits, full = got, len(got) >= PAGE        # a full page is unordered and may hide more parcels
             break
         if pause:
             time.sleep(pause)
@@ -574,6 +574,11 @@ def _resolve_name(rec, fetch=None, pause=PAUSE_S, co_no=CO_NO, rung='pb-name'):
     if mail:
         row['mailAddr'] = mail
     ev = 'state roll: exactly one parcel in the county carries every token of %r' % owner
+    if full:
+        row.update(confidence='low', needsHuman=True,
+                   evidence=ev + ' in a full page of %d rows; the list may be incomplete, so another parcel '
+                                 'may carry the name too' % PAGE)
+        return row
     if not a1:
         row.update(confidence='low', needsHuman=True,
                    evidence=ev + ', but the roll lists no street address for it (vacant land?)')

@@ -98,6 +98,11 @@ full = [parcel(str(i), 'MARTINEZ PERSON%d' % i) for i in range(PN.PAGE)]
 r = PN.resolve_row({'owner': 'MARTINEZ, SHAWNA'}, fetch=roll({'MARTINEZ SHAWNA': [], 'MARTINEZ': full}), pause=0)
 rec('3g: a last name that fills the page is too common to search', r['confidence'] == 'none' and 'too common' in r['evidence'], r)
 
+fullhs = [parcel(str(i), 'RODRIGUEZ PERSON%d' % i) for i in range(PN.PAGE - 1)] + \
+         [parcel('77', 'RODRIGUEZ MARIA ELENA', '7 G ST', hs=1)]
+r = PN.resolve_row({'owner': 'RODRIGUEZ, MARIA ELENA'}, fetch=roll({'RODRIGUEZ MARIA': fullhs}), pause=0)
+rec('3g2: one homestead match in a full first page is not high (the page may be incomplete)',
+    r['confidence'] == 'low' and r['needsHuman'] is True and 'full page' in r['evidence'], r)
 
 def dead(where, n):
     raise OSError('no route')
