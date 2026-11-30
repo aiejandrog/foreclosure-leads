@@ -136,6 +136,28 @@ JS = """async ([rows, cov, A, E, PAGE, B]) => {
   t4.dispatchEvent(new Event('input')); await sleep(600);
   document.getElementById('wpcsave').click(); await sleep(100);
   o.relOnly = SCREEN + '|' + (cur && cur.c) + '|' + (cur.p[phIdx] === ph1);
+  // 2026-11-30: the signed-in account's email in the page header is never an owner email
+  const hdr = "Whitepages - Serving the US since '97\\nacct_me@invented.test\\nPeople Search\\nReverse Address\\nTom Q Testowner\\nOwner\\n(954) 555-0101\\ntomq_owner@invented.test";
+  o.hdr = wpParse(hdr, 'TESTOWNER TOM Q', A).filter(x => x.t === 'e').map(x => x.v + ':' + x.k).join(',');
+  // ...and an email already captured on 2 other leads defaults to Skip
+  localStorage.setItem('wpc_seen_v1', JSON.stringify({[_wpcHash('shared@invented.test')]: ['X1', 'X2']}));
+  o.shared = wpParse("Tom Q Testowner\\nOwner\\n(954) 555-0101\\nshared@invented.test", 'TESTOWNER TOM Q', A)
+    .filter(x => x.t === 'e').map(x => x.v + ':' + x.k).join(',');
+  // 2026-11-30: Save from Find a number never lands on a DIFFERENT lead when this one cannot open
+  const _oc = _openCase; _openCase = function(){ return false; };
+  SCREEN = 'lead'; BLANE = '__lk'; render();
+  screenWpPaste(E);
+  const t5 = document.getElementById('wpctxt'); t5.value = "Eve Emailonly\\nOwner\\nCell Phone\\n(786) 555-0161"; t5.dispatchEvent(new Event('input'));
+  await sleep(600);
+  document.getElementById('wpcsave').click(); await sleep(100);
+  _openCase = _oc;
+  o.noJump = SCREEN + '|' + BLANE + '|' + LKFOCUS;
+  // 2026-11-30: one "owner" email already saved on 3+ leads is taken off all of them
+  notes['P1'] = {wpe: ['acct_me@invented.test', 'p1@invented.test']};
+  notes['P2'] = {wpe: ['acct_me@invented.test']};
+  notes['P3'] = {wpe: ['ACCT_me@invented.test']};
+  const purged = _wpcPurgeShared();
+  o.purge = purged + '|' + notes['P1'].wpe.join(',') + '|' + notes['P2'].wpe.length + '|' + (notes['P3'].wpre || []).length;
   return o; }"""
 
 with sync_playwright() as p:
@@ -173,6 +195,15 @@ rec('...and the new owner number is on the dial button', out['cardNum'] == '7865
 rec('...nothing dialled by itself', out['cardDial'] == 0, out['cardDial'])
 rec('...the other resident is call-only, not sure', out['cardRel'] == '7865550145:u', out['cardRel'])
 rec('lead card, relatives only: stays on the card, dial number unchanged', out['relOnly'] == 'lead|%s|true' % B['case'], out['relOnly'])
+
+rec('PAGE CHROME: the account email in the header is dropped; the owner email stays',
+    out['hdr'] == 'tomq_owner@invented.test:o', out['hdr'])
+rec('an email seen on captures for 2+ other leads defaults to Skip', out['shared'] == 'shared@invented.test:x', out['shared'])
+rec('SAVE NEVER JUMPS TO ANOTHER LEAD: an unopenable lead lands back on its own Find a number card',
+    out['noJump'] == 'lead|__lk|%s' % E['case'], out['noJump'])
+
+rec('an "owner" email saved on 3+ leads is taken off all of them, the real one stays',
+    out['purge'] == '3|p1@invented.test|0|1', out['purge'])
 
 print('\n%d failed' % len(FAILS) if FAILS else '\nall passed')
 sys.exit(1 if FAILS else 0)

@@ -6734,7 +6734,29 @@ function pollTextHold(){
     if(textingHeld() !== was){ try{ render(); }catch(e){} }
   });
 }
+/* SHARED 'OWNER' EMAILS (2026-11-30). Captures saved before the page-chrome rule carried the signed-in
+   Whitepages account's email as an OWNER email on every lead, and notes.wpe feeds the morning worker.
+   One address saved as the owner on 3+ different leads cannot be any one homeowner's: it is taken off
+   all of them (kept in wpre as Skip so the record shows it was seen). Runs once per load, local only. */
+function _wpcPurgeShared(){
+  try{
+    var by = {};
+    Object.keys(notes || {}).forEach(function(c){ ((notes[c] || {}).wpe || []).forEach(function(e){
+      var k = String(e || '').toLowerCase(); if(k){ (by[k] = by[k] || {})[c] = 1; } }); });
+    var bad = Object.keys(by).filter(function(k){ return Object.keys(by[k]).length >= 3; });
+    if(!bad.length) return 0;
+    var n = 0;
+    Object.keys(notes).forEach(function(c){ var x = notes[c]; if(!x || !x.wpe) return;
+      var keep = x.wpe.filter(function(e){ return bad.indexOf(String(e || '').toLowerCase()) < 0; });
+      if(keep.length !== x.wpe.length){ x.wpre = x.wpre || [];
+        x.wpe.forEach(function(e){ if(bad.indexOf(String(e || '').toLowerCase()) >= 0) x.wpre.push({e:e, k:'x', ts:Date.now(), by:'auto: on every page'}); });
+        x.wpe = keep; n++; } });
+    if(n){ saveNotes(); try{ queueSync(); }catch(e){} }
+    return n;
+  }catch(e){ return 0; }
+}
 function start(){
+  _wpcPurgeShared();
   /* The worker's queue is the DEFAULT when it has anything in it. Those leads were triaged this
      morning and are phone-only — the worker could not reach them any other way, so they are the
      highest-intent list on the device. Sale-soon and Fresh-filings stay one tap away. */
@@ -8109,8 +8131,25 @@ function _wpcIsName(line){
   if(w.some(function(x){ return _WPC_LABEL[x.toLowerCase()]; })) return false;
   return w.every(function(x){ return /^[A-Za-z]+$/.test(x); });
 }
-function wpParse(text, owner){
-  var own = _wpcNameTokens(owner), out = [], seen = {};
+/* PAGE CHROME (2026-11-30, Alex: "my email ... being there from all scrapes thats fucking weird").
+   A select-all copy of a Whitepages page carries the SIGNED-IN ACCOUNT's email in the header, above
+   any person. It came out tagged Owner on every capture, and an Owner email feeds the morning worker.
+   (1) an email before the page's first person or phone is chrome: dropped. (2) backstop: an email
+   seen on captures for 2+ different leads is the page, not the owner: it defaults to Skip, labelled.
+   Kept as FNV hashes in this browser only; no address is written into this public source. */
+function _wpcHash(s){ var h = 0x811c9dc5; s = String(s || '').toLowerCase().trim();
+  for(var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+function _wpcSeenMap(){ try{ return JSON.parse(localStorage.getItem('wpc_seen_v1') || '{}') || {}; }catch(e){ return {}; } }
+function _wpcRemember(c, items){
+  try{ var m = _wpcSeenMap();
+    (items || []).forEach(function(it){ if(it.t !== 'e') return; var k = _wpcHash(it.v), a = m[k] = m[k] || [];
+      if(a.indexOf(c) < 0 && a.length < 6) a.push(c); });
+    localStorage.setItem('wpc_seen_v1', JSON.stringify(m)); }catch(e){}
+}
+function _wpcEverywhere(email, c){ var a = _wpcSeenMap()[_wpcHash(email)] || [];
+  return a.filter(function(x){ return x !== c; }).length >= 2; }
+function wpParse(text, owner, c){
+  var own = _wpcNameTokens(owner), out = [], seen = {}, body = false;   /* body: a person or phone has appeared */
   var REL = /^(possible\s+)?(relatives?|family( members)?|associates?|associated people|people associated|neighbors?|household( members)?|other residents|current residents|roommates?|related to|may be related)\b/i;
   var sect = 'o', cur = null, curOwn = null, labeled = false;   /* labeled: the page has named its Owner   /* cur: the last person-name line; curOwn: does it match the owner */
   String(text||'').split(/\r?\n/).forEach(function(raw){
@@ -8118,6 +8157,7 @@ function wpParse(text, owner){
     if(REL.test(line)){ sect = 'r'; cur = null; curOwn = null; return; }
     if(/^owner$/i.test(line)){ if(cur){ curOwn = true; labeled = true; } return; }
     if(_wpcIsName(line)){
+      body = true;
       var t = _wpcNameTokens(line), hit = own.filter(function(x){ return t.indexOf(x) >= 0; }).length;
       cur = line; curOwn = own.length ? (hit >= Math.min(2, own.length)) : (labeled ? false : null);
       return;
@@ -8130,14 +8170,17 @@ function wpParse(text, owner){
       if(prev === '*' || /\*/.test(m[0])) continue;
       var a = m[0].toLowerCase();
       if(/@(whitepages|ekata|example)\./.test(a) || seen['e' + a]) continue;
-      seen['e' + a] = 1; out.push({t:'e', v:a, k:who, nm:cur || ''});
+      seen['e' + a] = 1;
+      if(!body) continue;                                        /* header / account menu: not a person's email */
+      if(c && _wpcEverywhere(a, c)){ out.push({t:'e', v:a, k:'x', nm:'on every Whitepages page you paste - your account?'}); continue; }
+      out.push({t:'e', v:a, k:who, nm:cur || ''});
     }
     var rp = /(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})(?![\d*])/g, q;
     while((q = rp.exec(line))){
       if(q.index > 0 && /\d/.test(line.charAt(q.index - 1))) continue;
       var d = q[1] + q[2] + q[3];
       if(seen['p' + d]) continue;
-      seen['p' + d] = 1; out.push({t:'p', v:d, k:who, nm:cur || ''});
+      seen['p' + d] = 1; body = true; out.push({t:'p', v:d, k:who, nm:cur || ''});
     }
   });
   return out;
@@ -8194,7 +8237,7 @@ function screenWpPaste(c, back, from){
     + '</div><div class="sheetpad"></div>';
   var ta = $('wpctxt'), tm = null;
   ta.oninput = function(){ clearTimeout(tm); tm = setTimeout(function(){
-    WPC.txt = ta.value; WPC.items = wpParse(ta.value, r.o || r.on || ownerLabel(r));
+    WPC.txt = ta.value; WPC.items = wpParse(ta.value, r.o || r.on || ownerLabel(r), c); _wpcRemember(c, WPC.items);
     screenWpPaste(c, back); var t2 = $('wpctxt'); if(t2){ t2.focus(); t2.selectionStart = t2.selectionEnd = t2.value.length; } }, 350); };
   Array.prototype.forEach.call(document.querySelectorAll('.wpcit button[data-j]'), function(b){
     b.onclick = function(){ var it = WPC.items[+b.getAttribute('data-j')]; if(it){ it.k = b.getAttribute('data-k'); screenWpPaste(c, back); } };
@@ -8271,7 +8314,12 @@ function wpcSave(c){
     delete LKDRAFT[c];
     LKFOCUS = _nx; BLANE = null; LKFROM = c;
     _openCase(c);
-    if(!(cur && cur.c === c)){ LKFROM = null; if(_back) _back(); else render(); }
+    /* WRONG LEAD (2026-11-30, Alex: "after putting save it took me to dennis's file ... thats not the
+       person i was on"). When this lead cannot open in a dial lane (other caller's half, claimed,
+       held) _openCase only toasts, and render() then showed the queue's FIRST card - another
+       homeowner. Land back on THIS lead's Find a number card instead; the number is saved there. */
+    if(!(cur && cur.c === c)){ LKFROM = null; LKFOCUS = c; SCREEN = 'lead'; BLANE = '__lk';
+      try{ _lkSaveState(); }catch(e){} render(); return res; }
     else { var _k = (r.p || []).map(function(x){ return _lkDigits(x); }).indexOf(_lkDigits(n.phone)); if(_k >= 0){ phIdx = _k; screenLead(); } }
     try{ _lkSaveState(); }catch(e){}
     return res;
