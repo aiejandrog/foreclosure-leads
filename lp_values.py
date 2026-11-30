@@ -151,6 +151,74 @@ def _is_md(rec):
     return str((rec or {}).get('county') or 'MIAMI-DADE').upper() == 'MIAMI-DADE'
 
 
+# ---- md-pagis + county-PA homestead promotion (2026-11-29, Claude under Alejandro's delegation) -------
+# fl_lp/palmbeach_resolve.resolve_pagis_name grades "exactly one Miami-Dade parcel carries every token of
+# the owner's name" high only when the STATE roll shows homestead there. The state roll misses Miami-Dade
+# condos, so those rows sat at medium (no address in Call Mode) while the county PA, asked here AFTER the
+# grade, says homestead. MEASURED 2026-11-29 on the real caches: 142 medium md-pagis rows, 85 homestead
+# per the county PA, every one with a PA owner carrying every LP-owner token. This is the same evidence
+# the resolver already accepts as high, read from the county instead of the state. Never on state data.
+_NOT_PERSON_RE = re.compile(r'\b(LLC|INC|CORP|CORPORATION|TRUST|TRUSTEES?|TRS?|ASSN|ASSOC|ASSOCIATION|CO|LP|'
+                            r'LTD|PLLC|BANK|EST|ESTATES?|DECD|DECEASED|HEIRS?|DEVISEES|LE|REM|LIFE|REMAINDER|'
+                            r'UNKNOWN|CONDOMINIUM|CONDO|HOMEOWNERS?|FUND|CITY|COUNTY|STATE)\b')
+_UNIT_RE = re.compile(r'(\b(UNIT|APT|STE|PH)\b|#)|\s\S*\d\S*$')
+
+
+def _promotable(rec):
+    """Shape test only (no PA data): a medium md-pagis Miami-Dade row on exactly one parcel."""
+    rec = rec or {}
+    return (_is_md(rec) and rec.get('rung') == 'md-pagis' and rec.get('confidence') == 'medium'
+            and str(rec.get('folio') or '').strip() and str(rec.get('addr') or '').strip()
+            and not rec.get('candidates') and not rec.get('ownerMismatch') and not rec.get('unanchored'))
+
+
+def _person(name):
+    return bool(str(name or '').strip()) and not _NOT_PERSON_RE.search(' '.join(str(name).upper().split()))
+
+
+def md_homestead_refusal(rec, pa):
+    """'' when this row may be promoted to high on county-PA homestead, else the reason it may not."""
+    import lp_resolve as LR
+    if not _promotable(rec):
+        return 'not a single-parcel medium md-pagis row'
+    pa = pa or {}
+    if pa.get('hs') is not True:
+        return 'county PA shows no homestead'
+    lp_owner = str(rec.get('lpOwner') or '')
+    if not _person(lp_owner) or LR.is_company(lp_owner):
+        return 'LP owner is not a natural person'
+    toks = LR.owner_tokens(lp_owner)
+    if len(toks) < 2:
+        return 'LP owner name too short to match'
+    names = [n for n in str(pa.get('paOwners') or '').split(';') if n.strip()]
+    if not names or not all(_person(n) and not LR.is_company(n) for n in names):
+        return 'PA owner is not a natural person'
+    if not any(set(LR.norm(n).split()) >= set(toks) for n in names):
+        return 'PA owner does not carry every LP-owner token'
+    addr = ' '.join(str(rec.get('addr') or '').upper().split())
+    if 'CONDO' in str(pa.get('dor') or '').upper() and not (len(addr.split()) >= 3 and _UNIT_RE.search(addr)):
+        return 'condo address carries no unit number'
+    return ''
+
+
+def promote_md_homestead(addrs, cache):
+    """Promote qualifying rows in place; returns the promoted case ids."""
+    out = []
+    for case, rec in addrs.items():
+        if not isinstance(rec, dict) or not _promotable(rec):
+            continue
+        folio = str(rec['folio']).strip()
+        if md_homestead_refusal(rec, cache.get(folio)):
+            continue
+        rec.update(confidence='high', needsHuman=False, hs=True, rung='md-pagis',
+                   evidenceTag='md-pagis+pa-homestead',
+                   evidence=str(rec.get('evidence') or '') + '; md-pagis+pa-homestead: the Miami-Dade '
+                            'Property Appraiser shows HOMESTEAD on that folio and its owner carries every '
+                            'token of the LP owner (the state roll misses county condos)')
+        out.append(case)
+    return out
+
+
 def _plan(addrs, cache, every):
     """-> (md, cad): case -> folio in scope for the Miami-Dade proxy and for the cadastral roll.
     Only rows that actually carry a folio. medium/low rows are included only with --all, because
@@ -161,7 +229,7 @@ def _plan(addrs, cache, every):
         folio = str((rec or {}).get('folio') or '').strip()
         if not folio:
             continue
-        if not every and str(rec.get('confidence') or '') != 'high':
+        if not every and str(rec.get('confidence') or '') != 'high' and not _promotable(rec):
             continue
         if _is_md(rec):
             md[case] = folio
@@ -211,6 +279,9 @@ def main():
 
     json.dump(cache, open(CACHE, 'w', encoding='utf-8'), indent=0)
 
+    promoted = promote_md_homestead(addrs, cache)
+    print(f'{len(promoted)} medium md-pagis row(s) promoted to high on county-PA homestead')
+
     filled = 0
     keyed = [(c, f) for c, f in want.items()] + [(c, 'cad:' + f) for c, f in cad_want.items()]
     want = {**want, **cad_want}
@@ -219,6 +290,8 @@ def main():
         if not a.get('value'):
             continue
         rec = addrs[case]
+        if not every and rec.get('confidence') != 'high':
+            continue                      # fetched only to test the promotion above; not priced
         for k in ('value', 'hs', 'beds', 'baths', 'sqft', 'built', 'dor', 'paOwners'):
             if a.get(k) not in (None, ''):
                 rec[k] = a[k]
