@@ -1993,6 +1993,25 @@ def _mail_to(d):
     return m[:90]
 
 
+def _mail_trace(d):
+    """THE OWNER'S MAILING ADDRESS AS A SECOND WHITEPAGES TARGET (2026-11-29). lp_leads sets
+    `mailTrace` only on a one-parcel Broward / Palm Beach row (one parcel in the county carries every
+    token of the defendant's name, no owner mismatch, not unanchored), so it is the mailing address of
+    that parcel's owner. Shipped on Find a number rows when it is not the property's own street, for a
+    Whitepages lookup only: never a letter target (that is `ma`). Rides inside the encrypted payload."""
+    if not isinstance(d, dict) or d.get('ownerMismatch') or d.get('unanchored'):
+        return None
+    m = re.sub(r'\s+', ' ', str(d.get('mailTrace') or '')).strip()
+    if not m:
+        return None
+    norm = lambda x: re.sub(r'[^A-Z0-9]', '', str(x).upper())
+    a1 = norm((d.get('addr') or '').split(',')[0])
+    # the roll writes some mailing addresses with no commas ("1 A ST CITY FL 33000"): a prefix match
+    if a1 and norm(m).startswith(a1):
+        return None
+    return m[:90]
+
+
 def _cmp_slim(d):
     """WHAT A FRESH FILING OWES (2026-11-16, Alex: "the judgment is not going to be posted ... it's
     all inside of the complaint document first"). A lis pendens row has no judgment by definition,
@@ -2645,7 +2664,7 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
                                        and (d.get('addr') or '').split(',')[0].strip().upper()
                                        and (d.get('mail') or '').split(',')[0].strip().upper()
                                        != (d.get('addr') or '').split(',')[0].strip().upper()) else None,
-                           'ma': _mail_to(d)})
+                           'ma': _mail_to(d), 'mw': _mail_trace(d)})
             continue
         rank = d.get('phrank') or []
         best = d.get('phbest')
@@ -3522,7 +3541,7 @@ def mark_lookup(cov, lookup, crew_sb=None):
         r['lk'] = 1
         # a replied lookup lead stays on seat 0; its person's dial rows were pinned there too
         r['sb'] = 0 if x.get('rp') else crew_sb.get(x.get('pk'), x['sb'])
-        for k in ('pk', 'bq', 'bu', 'x', 'xf', 'd', 'lp', 'z', 'pl', 'pcs', 'rp', 'eqc', 'cm', 'v', 'ab', 'ma'):
+        for k in ('pk', 'bq', 'bu', 'x', 'xf', 'd', 'lp', 'z', 'pl', 'pcs', 'rp', 'eqc', 'cm', 'v', 'ab', 'ma', 'mw'):
             if x.get(k) not in (None, '', []):
                 r[k] = x[k]
         n += 1
@@ -7596,13 +7615,14 @@ function lookupList(){
       }
       if(eqStatus === 'Recorded liens checked, judgment not posted') eqStatus = 'Recorded liens checked';
     }
-    var links = fileLinks({fo:r.fo, ct:r.ct, o:(r.o || r.on || ''), a:(r.a || ''), c:r.c, z:r.z}).filter(function(x){
+    var links = fileLinks({fo:r.fo, ct:r.ct, o:(r.o || r.on || ''), a:(r.a || ''), c:r.c, z:r.z, mw:r.mw}).filter(function(x){
       return /Whitepages|People search|Coach/.test(x[0]); });
     var _g = _lkGroup(r), _on = (LKFOCUS === r.c);
     return '<div class="card lkcard" data-lkc="' + esc(r.c) + '"' + (_on ? ' style="border:1px solid var(--gold)"' : '') + '><b>' + esc(ownerLabel(r)) + '</b>'
          + (_on ? ' <span class="chip ok lkon">script below</span>' : '')
          + (_g === 0 ? ' <span class="chip ok">from Morning Worker</span>' : (_g === 1 ? ' <span class="chip hot">sale soon</span>' : (_g === 2 ? ' <span class="chip hot">new filing</span>' : '')))
          + '<div class="sub">' + esc(propertyLabel(r)) + wpCopyBtn(r) + '</div>'
+         + (r.mw ? '<div class="sub">Owner\'s mailing address (tax roll): ' + esc(r.mw) + '</div>' : '')
          + '<div class="sub">' + clock + ' &middot; ' + eq + (r.ne ? ' &middot; has an email' : '') + '</div>'
          + (typeof r.v === 'number' && r.v > 0 ? '<div class="sub">Property value ' + money(r.v) + '</div>' : '')
          + (owedLine ? '<div class="sub">' + owedLine + '</div>' : '')
@@ -9554,13 +9574,28 @@ function fileLinks(r){
      per-lead, so it would be exactly the per-row string this band exists to avoid. */
   var wpSlug = function(s){ return String(s || '').replace(/[^A-Za-z0-9 ]/g, ' ').trim().replace(/\s+/g, '-'); };
   var ap = String(r.a || '').split(',');
-  var wpCity = ap.length >= 2 ? wpSlug(ap[1]) : '';
-  if(ap[0] && wpCity)
+  /* "123 MAIN ST, FL 33401": the second part is the state and ZIP, not a city (2026-11-29) */
+  var wpCity = (ap.length >= 2 && /[A-Za-z]/.test(ap[1].replace(/\b(FL|FLA|FLORIDA)\b|[^A-Za-z]/gi, ''))) ? wpSlug(ap[1]) : '';
+  /* WELL-FORMED ONLY (2026-11-29, 3 Find a number rows on the 11-29 twin): a search with no house
+     number or no city opens a Whitepages page that matches nothing. Then no address link; the
+     address stays on the card and the name search below is the lookup. */
+  var wpOk = function(q){ return /^\d/.test(q) && q.split(', ').length >= 3; };
+  var wpQ = wpSearchAddr(r);
+  if(wpOk(wpQ))
     /* REVERSE-ADDRESS SEARCH, not /address/<slug> (2026-11-18, live test). A Whitepages house page
        is /address/<slug>/<City>-FL/<opaque id>; without the id the slug falls back to the city's
        property list. So the link opens the reverse-address search, and tapping it copies the
        search-bar spelling (wpSearchAddr, carried after the #) for one paste. */
-    L.push(['Whitepages addr', 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(wpSearchAddr(r))]);
+    L.push(['Whitepages addr', 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(wpQ)]);
+  /* OWNER'S MAILING ADDRESS (2026-11-29). A one-parcel LP row (lp_leads mailTrace) carries the tax-roll
+     mailing address of the parcel owner; when it is not the property, it is a second place to look
+     the owner up. Florida only: wpSearchAddr spells every search ", FL". */
+  if(r.mw){
+    var mq = wpSearchAddr({a: r.mw});
+    var mst = (String(r.mw).toUpperCase().match(/\b([A-Z]{2})\s+\d{5}(?:-?\d{4})?\s*$/) || [])[1];
+    if(wpOk(mq) && (!mst || mst === 'FL') && mq !== wpQ)
+      L.push(["Whitepages owner's mailing addr", 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(mq)]);
+  }
   if(nm && wpSlug(nm))
     L.push(['Whitepages', 'https://www.whitepages.com/name/' + wpSlug(nm) + '/' + (wpCity ? wpCity + '-FL' : 'FL')]);
   if(r.a) L.push(['Map', 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.a)]);
