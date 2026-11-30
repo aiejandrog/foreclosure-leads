@@ -754,7 +754,9 @@ _US = r"(?:we|i|he|our (?:senior )?advisor|the (?:senior )?advisor|my advisor)"
 _MODAL = r"(?:\s*['’]ll|\s+will|\s+can(?!['’]?t)|\s+could|\s+are going to|\s+is going to|\s+am going to|\s+gonna|" \
          r"\s+guarantee(?: to)?|\s+promise(?: to)?|\s+make sure(?: that)?)"
 _ADV = r"(?:\s+(?:actually|definitely|absolutely|really|totally|for sure|just|easily|personally))?"
-_OBJ = r"(?:your|the|this|that)\s+(?:home|house|place|property|sale|auction|foreclosure)"
+# her/his/their and "your mom's house": the protector (a grown child) answers for the owner
+_OBJ = r"(?:your|the|this|that|her|his|their)\s+(?:(?:mom|mother|dad|father|parents|family)['’]?s?\s+)?" \
+       r"(?:home|house|place|property|sale|auction|foreclosure)"
 NEVER_RULES = (
     ("promise", re.compile(r"\b" + _US + _MODAL + _ADV + r"\s+(?:you\s+)?(?:save|keep|stop|cancel|halt|end|kill|block|prevent)"
                            r"\s+(?:you\s+in\s+)?" + _OBJ + r"\b", re.I), False,
@@ -762,7 +764,17 @@ NEVER_RULES = (
      "is 'ask the court for more time'."),
     ("promise", re.compile(r"\b(?:we|he|our (?:senior )?advisor)\s+(?:stop|save|cancel|halt)s?\s+" + _OBJ + r"\b", re.I), False,
      "it promises an outcome (we stop the sale). Offer options, never an outcome."),
-    ("guarantee", re.compile(r"\bguarantee", re.I), True, "it says guarantee. Nothing is guaranteed; offer options."),
+    ("guarantee", re.compile(r"\bguarantee|\bgarantiz", re.I), True, "it says guarantee. Nothing is guaranteed; offer options."),
+    # the Spanish line had no outcome guard at all
+    ("promise", re.compile(r"\b(?:salvamos|salvaremos|vamos a salvar|va a salvar|le salva|paramos|detenemos|"
+                           r"(?:vamos|va) a (?:parar|detener|cancelar))\s+(?:su|la|esa)\s+(?:casa|propiedad|hogar|subasta|venta)\b", re.I),
+     False, "it promises an outcome (saving the home or stopping the sale). Offer options, never an outcome."),
+    # an either/or that hands them the exit; the only one allowed is two ways to say yes to a time
+    ("either_or", re.compile(r"\bor (?:not|no)\s*[?.!]|\bor (?:are|aren['’]?t) you (?:not )?(?:interested|ready|up for)"
+                             r"|\bor (?:should|shall|do you want me to|would you rather i|would you prefer i) (?:just )?"
+                             r"(?:let you go|leave you|hang up|stop|not)|\bo no\s*\?", re.I), False,
+     "it ends on an either/or that hands them a way out (or not, or should I let you go). Assume, tie down, and the "
+     "only either/or is two ways to say yes to a time."),
     # "Do you need one? No." about his lawyer, ad-libbed on the 11-20 call. Keep-him is the ONLY stance.
     ("lawyer_needed", re.compile(r"(?:do(?:n'?t)?|not|no)\s+need\s+(?:a|an|your|the|one)?\s*(?:lawyer|attorney)\b"
                                  r"|(?:lawyer|attorney)\??\s*no\b|\bneed\s+(?:a|your)?\s*(?:lawyer|attorney)\s*\?\s*no\b"
@@ -1636,7 +1648,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
             return {}
 
         def field(name):
-            m = re.search(r"^\s*%s:\s*(.*)$" % name, out, re.I | re.M)
+            m = re.search(r"^\s*%s:[ \t]*(.*)$" % name, out, re.I | re.M)     # an empty field must not take the next line
             return " ".join(m.group(1).split()).strip().strip('"\u201c\u201d').strip() if m else ""
         step, kind, heard, line = field("STEP").lower(), field("TYPE").lower(), field("HEARD"), field("SAY")
         if not re.search(r"^\s*SAY:", out, re.I | re.M) and not re.search(r"^\s*(STEP|TYPE|HEARD):", out, re.I | re.M):
