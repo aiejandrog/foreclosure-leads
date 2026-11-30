@@ -108,3 +108,16 @@ def test_single_given_name_and_company_never_retry(monkeypatch):
     r.free_owner_search(src, ('ZEBULON', 'QUINTUS'), FOLIO)
     r.free_owner_search(src, ('ACME WIDGET HOLDINGS LLC', ''), FOLIO)
     assert src.asked == ['ZEBULON QUINTUS', 'ACME WIDGET HOLDINGS LLC']
+
+
+def test_retry_that_raises_keeps_the_free_full_form(monkeypatch):
+    # a network error on the short-form retry must not throw away the free answer (and send it to 2Captcha)
+    class Boom(FakeQs):
+        def qs_for(self, owner_lf):
+            if len(self.asked) == 1:
+                raise ConnectionError('clerk dropped')
+            return super().qs_for(owner_lf)
+    src = Boom()
+    monkeypatch.setattr(r, 'records_by_qs', lambda qs: {'ZEBULON QUINTUS ALDOUS': [_rec()]}.get(qs))
+    qs, models = r.free_owner_search(src, ('ZEBULON', 'QUINTUS ALDOUS'), FOLIO)
+    assert qs == 'ZEBULON QUINTUS ALDOUS' and models == [_rec()]

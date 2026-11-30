@@ -732,8 +732,11 @@ def free_owner_search(browser, owner_lf, folio=''):
     given = (first or '').split()
     if len(given) < 2 or (models and (not norm_folio(folio) or _parcel_in(models, folio))):
         return qs, models
-    qs2 = camoufox_qs(browser, (last, given[0]))
-    m2 = records_by_qs(qs2) if qs2 else None
+    try:                                              # a failed retry must not discard the free full-form result
+        qs2 = camoufox_qs(browser, (last, given[0]))
+        m2 = records_by_qs(qs2) if qs2 else None
+    except Exception:
+        return qs, models
     if m2 is None:
         return qs, models
     if models and len(models) < 500 and len(m2) >= 500:
