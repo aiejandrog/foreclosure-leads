@@ -771,7 +771,7 @@ NEVER_RULES = (
      False, "it promises an outcome (saving the home or stopping the sale). Offer options, never an outcome."),
     # an either/or that hands them the exit; the only one allowed is two ways to say yes to a time
     ("either_or", re.compile(r"\bor (?:not|no)\s*[?.!]|\bor (?:are|aren['’]?t) you (?:not )?(?:interested|ready|up for)"
-                             r"|\bor (?:should|shall|do you want me to|would you rather i|would you prefer i) (?:just )?"
+                             r"|\bor (?:(?:should|shall) (?:i|we) |do you want me to |would you rather i |would you prefer i )(?:just )?"
                              r"(?:let you go|leave you|hang up|stop|not)|\bo no\s*\?", re.I), False,
      "it ends on an either/or that hands them a way out (or not, or should I let you go). Assume, tie down, and the "
      "only either/or is two ways to say yes to a time."),

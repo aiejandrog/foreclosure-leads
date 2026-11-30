@@ -271,9 +271,17 @@ rec('parse: an empty STEP/HEARD field does not swallow the next line', res.get('
 # ---- either/or exits, invented lead facts -------------------------------------------------------------------
 for bad in ("Do you want to hear what he found, or not?",
             "Is this something you want to fix, or are you not interested?",
-            "Do you want the five minutes, or should I just let you go?"):
-    rule = S.never_say(bad, PBP)[0] or ('fold' if S.folds({'line': bad, 'type': 'question'}) else '')
-    rec('either/or exit refused: ' + bad, bool(rule), rule)
+            "Do you want the five minutes, or should I just let you go?",
+            "Want the five minutes, or should I let you go?",
+            "Can he call you, or shall I hang up?",
+            "Is that a yes, or should I just stop calling?",
+            "Want to hear it, or should we stop here?"):
+    rule = S.never_say(bad, PBP)[0]
+    rec('either/or exit refused by the either_or rule itself: ' + bad, rule == 'either_or', rule)
+# Spanish promise/guarantee lines, each refused on its own (not via the either/or)
+for bad in ("Le vamos a salvar la casa.", "Garantizamos que va a parar la subasta.", "Vamos a detener la venta de su casa."):
+    rule = S.never_say(bad, PBP)[0]
+    rec('spanish promise refused: ' + bad, bool(rule), rule)
 for ok in (GOOD, S.AI_CHALLENGE[0], "Is it a rental, or are you still living there?",
            "Would ten or eleven tomorrow be better for you?"):
     rec('allowed either/or passes: ' + ok, not S.never_say(ok, PBP)[0], S.never_say(ok, PBP))
