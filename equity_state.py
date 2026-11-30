@@ -395,6 +395,10 @@ def _num(v):
     return f if f == f and f not in (float('inf'), float('-inf')) else 0.0
 
 
+ASSOC_LP_CLEAR_WHY = ('UNVERIFIED — an association is foreclosing and no mortgage is on record, but '
+                      'nothing proves there is none: the first mortgage is unknown')
+
+
 def card(lead):
     """Never raises. See the block comment above for the schema."""
     lead = lead if isinstance(lead, dict) else {}
@@ -436,34 +440,48 @@ def card(lead):
                       'amount': l.get('amt') or None,
                       'recorded': str(l.get('d') or ''),
                       'source': str(l.get('src') or 'official records')})
+    assoc = str(lead.get('ftype') or lead.get('orftype') or '').upper() == 'HOA' and not lender_foreclosure(lead)
+    # AN ASSOCIATION'S FRESH FILING ON A CLEAR CHAIN IS NOT VERIFIED (2026-11-29 audit). The 11-15 tier
+    # read "no mortgage on record" as no first mortgage and so put 100% of the value in recorded_net
+    # (62 rows on the 11-29 twin). An association does not foreclose a mortgage, so nothing in the case
+    # proves the chain's negative the way a lender's lawsuit disproves it: the first mortgage is
+    # unknown. Card only; eqstate stays the mortgage verdict the rest of the bake keys on.
+    if st == 'clear' and assoc and judgment is None and not taxdeed and _lp_row(lead):
+        st = 'none'
+        lead = dict(lead, eqstate_why=ASSOC_LP_CLEAR_WHY)
     fact = st in FACT
     may = bool(fact and judgment is not None and jsrc != OPENING_BID)
+    # open association / code / IRS liens: the board's net subtracts them, known_debt_of() does not
+    try:
+        extra = _df.open_lien_extra_of(lead, judgment or 0.0)
+    except Exception:
+        extra = 0.0
     net = None
     if may and basis > 0:
-        net = round(basis - _num(debt.get('total')), 2)
+        net = round(basis - _num(debt.get('total')) - extra, 2)
     stack = _open_stack(lead.get('orliens'))
     # ASSOCIATION CASES JOIN THE TIER (2026-11-15, Alejandro: raise the verified count). An HOA or
     # condo association suing does not wipe the mortgage, so the debt that matters is the whole open
-    # recorded stack, which is exactly what this tier already totals. Two shapes qualify: the chain
-    # is priced (every open loan has an amount), or it is verified CLEAR (no mortgage on record, the
-    # house an association forecloses most often). The association's own claim is not in the figure,
-    # and like every row of this tier nothing here may be quoted.
-    assoc = str(lead.get('ftype') or lead.get('orftype') or '').upper() == 'HOA' and not lender_foreclosure(lead)
-    recorded = bool(judgment is None and not taxdeed and _lp_row(lead) and basis > 0 and (
-        (st == 'priced' and stack is not None and (lender_foreclosure(lead) or assoc))
-        or (st == 'clear' and assoc)))
+    # recorded stack, which is exactly what this tier already totals. The chain must be priced (every
+    # open loan has an amount); the CLEAR shape left the tier 2026-11-29 (see above). Beyond the
+    # recorded liens the association's claim is not in the figure, and like every row of this tier
+    # nothing here may be quoted. Open HOA / code / IRS liens are added on top, as the board does.
+    recorded = bool(judgment is None and not taxdeed and _lp_row(lead) and basis > 0 and
+                    st == 'priced' and stack is not None and (lender_foreclosure(lead) or assoc))
     # The debt is the WHOLE open stack, the foreclosing loan included. known_debt_of() cannot be
     # reused here: on a lender case broward_liens / records_liens put only the juniors in
     # surv / junior (the foreclosing first is wiped at sale) and nothing forwards first_est, so with
     # no judgment to stand in for it that total leaves the largest loan out. max() keeps any larger
     # figure known_debt_of() does see (a validated deep-equity inventory).
-    rdebt = round(max(stack or 0, _num(debt.get('total'))), 2) if recorded else None
+    rdebt = round(max(stack or 0, _num(debt.get('total'))) + extra, 2) if recorded else None
     rnet = round(basis - rdebt, 2) if recorded else None
     why = lead.get('eqstate_why') or LABEL[st]
     if recorded:
         why = why + ('. The case has no judgment yet, so the figure is RECORDED DEBT ONLY, not a '
                      'payoff (arrears, interest and fees are not in it): no figure may be quoted')
-        if assoc:
+        if assoc and _num(lead.get('orhoa')) > 0 and not lead.get('orhoaown'):
+            why = why + ". An association is the plaintiff: only its recorded claim of lien is in the figure"
+        elif assoc:
             why = why + ". An association is the plaintiff: its claim is not in the figure"
     elif fact and judgment is None:
         why = why + ' — but the judgment is not posted, so no figure may be quoted'
