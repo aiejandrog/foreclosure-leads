@@ -664,6 +664,7 @@ function _numList(r){
       + (on ? '<span class="chip hot">on the button</span>' : '')
       + _srcChip(r, k)
       + _wpChip(r, k)
+      + (wpContactName(r, k) ? '<span class="chip" title="Whitepages name associated with this number">Whitepages: '+esc(wpContactName(r, k))+'</span>' : '')
       + _lineChip(r, k)
       + (s==='hh' && 'owl'.indexOf(String(r.pw||'').charAt(k)||'x')<0 ? '<span class="chip bad">not the owner &middot; household</span>' : '')
       + (s==='nm' ? '<span class="chip bad">name only &middot; maybe a namesake</span>' : '')
@@ -828,7 +829,7 @@ function _vmSale(r, lg){
   if(!(((r && r.a) || '').split(',')[0].trim())) t = t.split(' at {st1}').join('').split(' en {st1}').join('');
   return t.split('{n}').join(String(d));
 }
-function fillScript(t, r){
+function fillScript(t, r, firstOverride){
   /* "11/05/2026" reads as 11 May to a Spanish speaker. Spell the month out: "5 de noviembre". */
   function _esDate(x){
     var m = String(x||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -836,7 +837,7 @@ function fillScript(t, r){
     var M = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
     return (+m[2]) + ' de ' + (M[+m[1]-1] || m[1]);
   }
-  var first = firstName(r);
+  var first = firstOverride || firstName(r);
   t = String(t||'');
   if(t.indexOf('{vmsale') >= 0)
     t = t.split('{vmsale_es}').join(_vmSale(r, 'es')).split('{vmsale}').join(_vmSale(r, 'en'));
@@ -1153,6 +1154,21 @@ function _mergeLead(local, remote){
     const _w = [];
     (local.wpm||[]).concat(remote.wpm||[]).forEach(x => { const d = String(x||'').replace(/\D/g,''); if(d.length===10 && _w.indexOf(d)<0) _w.push(d); });
     out.wpm = _w;
+  }
+  // Per-number Whitepages names: a capture can show several people on one property, so never merge
+  // the label as a lead-level owner name. Key by normalized number; the newest capture wins.
+  if((local.wpmContacts||[]).length || (remote.wpmContacts||[]).length){
+    const _wm = {}, _wo = [];
+    (local.wpmContacts||[]).concat(remote.wpmContacts||[]).forEach(x => {
+      if(!x || typeof x !== 'object') return;
+      const d = String(x.n||'').replace(/\D/g,'').slice(-10);
+      const name = String(x.name||'').replace(/\s+/g,' ').trim().slice(0,80);
+      if(d.length !== 10 || !name || /[<>\r\n]/.test(name)) return;
+      if(!_wm[d] || (+x.ts||0) > (+_wm[d].ts||0)) _wm[d] = Object.assign({}, x, {n:d,name:name});
+    });
+    Object.keys(_wm).sort().forEach(d => _wo.push(_wm[d]));
+    if(JSON.stringify(_wo) !== JSON.stringify(local.wpmContacts||[])) ch.note = true;
+    out.wpmContacts = _wo;
   }
   /* numbers tagged Relative / Not sure on a Call Mode paste box (notes.wpr, [{n, k:'r'|'u', ts, by}]):
      union by number so a tag on either phone survives; 'r' wins over 'u'. Call only: nothing on this
@@ -3646,17 +3662,21 @@ function boardBar(){
    the point of putting TRACE on the phone is to be able to SEE and HAND OFF the 1,068 leads nobody
    can call yet, not to invent a way to call them. */
 function wpStreetFmt(street){
-  /* Whitepages spells its own links "2929 NW 123rd Ter Apt B105"; ours ("2929 NW 123 TER #B105")
-     lands on the city's property list instead of the house. Same rules as wp_web._wp_street. */
+  /* Whitepages search needs the explicit apartment/unit word. A hash can be read as part of the
+     street and suggest a different property. Same street and unit parsing rules as wp_web._wp_street. */
   var SUF = {st:1, ave:1, ct:1, ter:1, dr:1, rd:1, ln:1, pl:1, blvd:1, way:1, cir:1, pkwy:1, hwy:1, trl:1,
              street:1, avenue:1, court:1, terrace:1, drive:1, road:1, lane:1, place:1, circle:1};
   var ROUTE = {road:1, rd:1, highway:1, hwy:1, sr:1, us:1, route:1, rte:1, cr:1};
   var DIR = {n:1, s:1, e:1, w:1, ne:1, nw:1, se:1, sw:1};
   var ord = function(n){ n = parseInt(n, 10); var m = n % 100, d = n % 10;
     return n + ((m >= 10 && m <= 20) ? 'th' : (d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th')); };
-  var s = String(street || ''), unit = '';
+  var s = String(street || '').replace(/\b([NSEW])APT\b/ig, '$1 APT'), unit = '', unitWord = 'Apt';
   var um = s.match(/(?:\b(?:apt|unit|ste|suite)\b\.?|#)\s*#?\s*([0-9A-Za-z\-]+)/i);
-  if(um){ unit = um[1]; s = s.replace(um[0], ' '); }
+  if(um){ unit = um[1];
+    if(/\bunit\b/i.test(um[0])) unitWord='Unit';
+    else if(/\bsuite\b/i.test(um[0])) unitWord='Suite';
+    else if(/\bste\b/i.test(um[0])) unitWord='Ste';
+    s = s.replace(um[0], ' '); }
   /* A BARE UNIT AFTER THE SUFFIX ("100 SW 5 ST 9-14"): taken whole, before the split below would
      cut "9-14" into two numbers and make them "9th 14th" (2026-11-18, found against the paid
      Whitepages records, which spell it "Apt 9-14"). */
@@ -3683,14 +3703,14 @@ function wpStreetFmt(street){
     if(/\d/.test(w) && /[a-z]/i.test(w) && !/^\d+(st|nd|rd|th)$/i.test(w)) return w.toUpperCase();
     return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
   });
-  /* "# E19", not "Apt E19" (2026-11-19, Alejandro, with a screenshot of the search bar): Whitepages
-     writes the unit with a # and a space, and its search bar matches that spelling to the unit. */
-  if(unit) out.push('#', unit.toUpperCase());
+  /* Never emit a bare # into Whitepages: it misread this as another street number. Preserve Apt / Unit
+     from the source; a bare unit after a street suffix defaults to Apt. Also split fused "CIR NAPT". */
+  if(unit) out.push(unitWord, unit.toUpperCase());
   return out.join(' ');
 }
 /* COPY ADDRESS (2026-11-18, Alejandro: "add a copy address button"). The string to paste into the
-   Whitepages search bar, in Whitepages' own spelling: "5800 Margate Blvd # 111, Margate, FL 33063".
-   Street through wpStreetFmt (ordinal numbered streets, "# N" for apt / unit, title case), then the
+   Whitepages search bar, including an explicit "Apt N" / "Unit N" word (a bare # gave a wrong match).
+   Street through wpStreetFmt (ordinal numbered streets and the unit, title case), then the
    city, FL and the ZIP. Ours is "5800 MARGATE BLVD APT 111, MARGATE, 33063" with no state, which the
    search bar does not match as reliably. */
 function wpSearchAddr(r){
@@ -3756,7 +3776,7 @@ function ownerLabel(r){
    dial row with that one number, so the card, the outcome screen, the cooldowns and
    hardSuppressed() all apply to it exactly as to a traced number. Nothing here dials a lead the
    build held: an unmarked coverage row is never offered. */
-var LKDONE = {}, LKSHOW = 200, LKEQ = false, LKSALE = false, LK30 = false;
+var LKDONE = {}, LKSHOW = 200, LKEQ = false, LKSALE = false, LK30 = false, LKCLIPTEXT = {};
 /* LKFOCUS: the list lead tapped last (its card has the gold border and the script drawer is filled
    for it). LKFROM: the lead opened from this list, so logging its call comes back here. LKDRAFT: what
    was typed in each box and not saved yet. All three are saved on this phone (_lkSaveState). */
@@ -4063,9 +4083,11 @@ function lkClip(c){
   if(!(navigator.clipboard && navigator.clipboard.readText)){ manual(); return; }
   navigator.clipboard.readText().then(function(t){
     t = String(t || '');
+    var _lr=_wpcRow(c), _wi=_wpCaptureItems(_lr,t);
+    if(_wi){ _wpcRemember(c,_wi); WPC={c:c,items:_wi,back:null,from:'lk',txt:t}; wpcSave(c); return; }
     var ph = _lkPhones(t);
-    if(ph.length === 1){ lkSave(c, ph[0], true); return; }
-    if(ph.length > 1){ LKDRAFT[c] = ph.map(fmt).join(' / '); LKFOCUS = c; _lkSaveState(); render();
+    if(ph.length === 1){ lkSave(c, t, true); return; }
+    if(ph.length > 1){ LKCLIPTEXT[c]=t; LKDRAFT[c] = ph.map(fmt).join(' / '); LKFOCUS = c; _lkSaveState(); render();
       toast(ph.length + ' numbers found. Tap the one to call.'); return; }
     var em = (t.match(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/) || [])[0];
     if(em && MAIL_OK){ LKDRAFT[c] = em; _lkSaveState(); render(); toast('An email was copied. Tap Call or email to write to it.'); return; }
@@ -4075,8 +4097,10 @@ function lkClip(c){
 function lkSave(c, raw, viaClip){
   var r = (COV || []).filter(function(x){ return x.c === c && x.lk; })[0];
   if(!r){ toast('This lead is no longer on the lookup list', {bad:true}); return; }
+  var _wi=_wpCaptureItems(r, raw);
+  if(_wi){ _wpcRemember(c,_wi); WPC={c:c,items:_wi,back:null,from:'lk',txt:String(raw||'')}; wpcSave(c); return; }
   var _ph = _lkPhones(raw);
-  if(_ph.length > 1){ LKDRAFT[c] = _ph.map(fmt).join(' / '); LKFOCUS = c; _lkSaveState(); render();
+  if(_ph.length > 1){ LKCLIPTEXT[c]=String(raw||''); LKDRAFT[c] = _ph.map(fmt).join(' / '); LKFOCUS = c; _lkSaveState(); render();
     toast(_ph.length + ' numbers in that. Tap the one to call.'); return; }
   /* the old digits-only reading, only for text that is nothing but a number: "Age 54 33172 Apt 123"
      must not glue its digits into one number and dial it */
@@ -4088,6 +4112,8 @@ function lkSave(c, raw, viaClip){
   var n = notes[c] || (notes[c] = {});
   n.phone = num;
   n.wpm = n.wpm || []; if(n.wpm.indexOf(num) < 0) n.wpm.push(num);
+  _wpContactFromText(r, num, LKCLIPTEXT[c] || raw);
+  delete LKCLIPTEXT[c];
   _wpWorkTake(c);  // the person who found this owner number gets this card for the work-through
   row.ps = ['wpm'];
   try{ recAdd(c); }catch(e){}
@@ -4285,6 +4311,37 @@ function _addNum(r, num, tag){
   p.push(num); r.r.push(''); r.ps.push(tag || 'wpm');
   return p.length - 1;
 }
+/* Whitepages knows which person a number appeared under; keep the mapping by digits so adding
+   or reordering phone entries never attaches a name to the wrong line. */
+function wpContactName(r, ix){
+  if(!r || !r.c || ix < 0) return '';
+  var d=_lkDigits((r.p||[])[ix]); if(d.length!==10) return '';
+  var a=(notes[r.c]||{}).wpmContacts||[];
+  for(var j=a.length-1;j>=0;j--){
+    var x=a[j], n=x&&_lkDigits(x.n), s=String(x&&x.name||'').replace(/\s+/g,' ').trim();
+    if(n===d && s && s.length<=80 && !/[<>\r\n]/.test(s)) return s;
+  }
+  return '';
+}
+function _wpContactSet(c, num, name){
+  var d=_lkDigits(num), s=String(name||'').replace(/\s+/g,' ').trim();
+  if(!c || d.length!==10 || !s || s.length>80 || /[<>\r\n]/.test(s)) return false;
+  var n=notes[c]||(notes[c]={}), a=n.wpmContacts=n.wpmContacts||[], x=null;
+  for(var j=0;j<a.length;j++) if(a[j] && _lkDigits(a[j].n)===d){ x=a[j]; break; }
+  if(!x){ x={n:d}; a.push(x); }
+  x.n=d; x.name=s; x.ts=Date.now(); x.by=caller(); return true;
+}
+function _wpContactFromText(r, num, raw){
+  if(!r || !raw || typeof wpParse!=='function') return false;
+  var d=_lkDigits(num), a=[];
+  try{ a=wpParse(String(raw), r.o || r.on || ownerLabel(r), r.c) || []; }catch(e){ return false; }
+  for(var j=0;j<a.length;j++) if(a[j] && a[j].t==='p' && _lkDigits(a[j].v)===d && a[j].nm)
+    return _wpContactSet(r.c, d, a[j].nm);
+  return false;
+}
+function wpContactFirst(r, ix){
+  var n=wpContactName(r,ix); return n ? firstName({o:n,on:n}) : '';
+}
 /* Pasted numbers saved on this phone, the board or a teammate's phone ride along on their lead. */
 function applyPasted(){
   ROWS.forEach(function(r){
@@ -4454,6 +4511,12 @@ function _wpcIsName(line){
   if(w.some(function(x){ return _WPC_LABEL[x.toLowerCase()]; })) return false;
   return w.every(function(x){ return /^[A-Za-z]+$/.test(x); });
 }
+function _wpCaptureItems(r, raw){
+  var s=String(raw||''); if(!r || !s || typeof wpParse!=='function') return null;
+  var a=[]; try{ a=wpParse(s, r.o || r.on || ownerLabel(r), r.c) || []; }catch(e){ return null; }
+  var page=/owners?\s*(?:&|and)\s*residents?|cell\s+phone|landline|email\s+address|relatives|associates/i.test(s);
+  return page && a.some(function(x){ return x && x.nm; }) ? a : null;
+}
 function wpParse(text, owner){
   var own = _wpcNameTokens(owner), out = [], seen = {};
   var REL = /^(possible\s+)?(relatives?|family( members)?|associates?|associated people|people associated|neighbors?|household( members)?|other residents|current residents|roommates?|related to|may be related)\b/i;
@@ -4558,12 +4621,14 @@ function wpcSave(c){
   var why = hardSuppressed(r);
   if(why){ toast('Not saved: ' + why, {bad:true}); return null; }
   var n = notes[c] = notes[c] || {status:'', note:''};
-  var res = {p:0, e:0, rel:0, refused:0};
+  var res = {p:0, e:0, rel:0, refused:0, anyPhone:''};
   WPC.items.forEach(function(it){
     if(it.k === 'x') return;
     if(it.t === 'p'){
       var v = pasteCheck(r, it.v);
       if(!v.num || v.why || dncElsewhere(v.num)){ res.refused++; return; }
+      _wpContactSet(c, v.num, it.nm);
+      if(!res.anyPhone) res.anyPhone=v.num;
       if(it.k === 'o'){
         n.wpm = n.wpm || []; if(n.wpm.indexOf(v.num) < 0) n.wpm.push(v.num);
         if(!_lkDigits(n.phone)) n.phone = v.num;
@@ -4587,11 +4652,12 @@ function wpcSave(c){
       }
     }
   });
+  if(!res.first) res.first=res.anyPhone;
   if(res.p || res.e || res.rel){
     n.touches = n.touches || [];
     n.touches.push({d:today(), ts:nowTS(), tsu:Date.now(), ch:'lookup',
                     out:'Whitepages capture: ' + res.p + ' owner number(s), ' + res.e + ' owner email(s), ' + res.rel + ' relative/not-sure', by:caller()});
-    if(!ROWS.some(function(x){ return x.c === c; }) && res.p) ROWS.push(r);
+    if(!ROWS.some(function(x){ return x.c === c; }) && res.anyPhone) ROWS.push(r);
     if(!WPC || WPC.from !== 'card') LKDONE[c] = 1;
     saveNotes(); try{ queueSync(); }catch(e){}
   }
@@ -4611,12 +4677,12 @@ function wpcSave(c){
       if(_ki >= 0) phIdx = _ki; screenLead(); return res; }
     if(!res.e){ screenLead(); return res; }
   }
-  if(res.p){
+  if(res.first){
     var _lks = (typeof lkSorted === 'function') ? lkSorted() : [], _nx = null;
     for(var _q = 0; _q < _lks.length; _q++) if(_lks[_q].c === c){ _nx = (_lks[_q + 1] || _lks[_q - 1] || {}).c || null; break; }
     delete LKDRAFT[c];
     LKFOCUS = _nx; BLANE = null; LKFROM = c;
-    _openCase(c);
+    _openCase(c, res.first);
     if(!(cur && cur.c === c)){ LKFROM = null; if(_back) _back(); else render(); }
     else { var _k = (r.p || []).map(function(x){ return _lkDigits(x); }).indexOf(_lkDigits(n.phone)); if(_k >= 0){ phIdx = _k; screenLead(); } }
     try{ _lkSaveState(); }catch(e){}
@@ -5108,6 +5174,7 @@ function _savePasted(r, raw){
   var p0 = (r.p||[]).length;
   var n = notes[r.c] = notes[r.c] || {status:'', note:''};
   n.wpm = n.wpm || []; if(n.wpm.indexOf(v.num) < 0) n.wpm.push(v.num);
+  _wpContactFromText(r, v.num, raw);
   if(!_lkDigits(n.phone)) n.phone = v.num;
   saveNotes(); try{ queueSync(); }catch(e){}
   try{ recAdd(r.c); }catch(e){}
@@ -6300,7 +6367,7 @@ function screenLead(){
   try{ coachFollow(cur); }catch(x){}
   SCREEN='lead';
   document.getElementById('sheet').classList.remove('hid');   // the script belongs to the call screen
-  var r=cur, d=r.p[phIdx], rk=r.r[phIdx]||'';
+  var r=cur, d=r.p[phIdx], rk=r.r[phIdx]||'', _wpDialName=wpContactName(r,phIdx);
   /* DIAL-TIME GATES (2026-09-25). Every path that paints a lead ends here, so this is where "may
      we contact this person at all" is asked one last time -- pool() is built once per render and a
      sync can land a hard no between the build and the tap. */
@@ -6500,6 +6567,8 @@ function screenLead(){
     /* 'N' (not the owner) is new; an unmapped letter used to fall through to "last resort", which
        reads as a bad number rather than a different person. */
     +     (rk?(' &middot; '+(rk==='C'?'call first':rk==='O'?'ok':rk==='N'?'not the owner':'last resort')):'')
+    +     (_wpDialName ? '<br><b>Whitepages lists this number under: '+esc(_wpDialName)+'</b> &middot; confirm who answered before discussing the case.'
+                       : (String((r.ps||[])[phIdx]||'')==='wpm' ? '<br><span>Person name not captured for this pasted number. Paste the whole Whitepages page to link its name.</span>' : ''))
     /* WHOSE NUMBER THIS IS, above the fold and next to the dial button, because it changes the
        first sentence out of your mouth. The script on this page greets the owner by first name;
        on these two it is "is <owner> home?" instead. */
@@ -7189,7 +7258,7 @@ function screenOutcome(){
     + (_vmHold(r, phIdx) ? '' : '<button class="big" data-fast="voicemail">Left voicemail &rarr; ' + _fto + '</button>')
     + '<button class="ghost" id="ocjump">Other outcome &darr; callback, appointment, no, wrong</button>'
     + '</div>';
-  $('app').innerHTML='<div class="card"><div class="addr" style="font-size:18px">How did it go with '+esc(firstName(r)||'them')+'?</div>'
+  $('app').innerHTML='<div class="card"><div class="addr" style="font-size:18px">How did it go with '+esc(wpContactFirst(r,phIdx)||firstName(r)||'them')+'?</div>'
     +'<div class="own">'+fmt(d)+'</div>'
     +'<a class="redial" href="'+dialHref(d)+'"'+dialTarget()+' id="redial">&#8635;&nbsp; Redial '+fmt(d)+'</a>'
     + fast
@@ -8442,7 +8511,7 @@ function nextNumPrompt(r, k, onNo){
   SCREEN = 'after';
   var cap = false;   /* FTSA cap removed 2026-11-17 (Alejandro) */
   $('app').innerHTML = '<div class="card"><div class="nxq">'
-    + '<div class="addr" style="font-size:17px">Call another number for ' + esc(firstName(r) || 'this owner') + '?</div>'
+    + '<div class="addr" style="font-size:17px">Call another number for ' + esc(wpContactFirst(r,k) || firstName(r) || 'this owner') + '?</div>'
     + '<div class="own" style="margin-top:6px">' + fmt(String(p[k]).replace(/\D/g,'')) + ' &middot; number ' + (k + 1) + ' of ' + p.length + '</div>'
     + _numChecks(r, k).replace('<span class="chip hot">on the button</span>', '')
     + (_phSrcNote(r, k) ? '<div class="nc" style="margin-top:6px">' + _phSrcNote(r, k) + '</div>' : '')
@@ -10561,9 +10630,9 @@ function vmOpen(r){
     if(b && !b.disabled) b.click(); else toast('Tap "Left voicemail" below to log it');
   };
 }
-function say(en, es, r){
-  if(lang()==='es' && es) return '<div class="say es">'+esc(fillScript(es, r))+'</div>';
-  return '<div class="say">'+esc(fillScript(en, r))+'</div>'
+function say(en, es, r, firstOverride){
+  if(lang()==='es' && es) return '<div class="say es">'+esc(fillScript(es, r, firstOverride))+'</div>';
+  return '<div class="say">'+esc(fillScript(en, r, firstOverride))+'</div>'
        + (lang()==='es' && !es ? '<div class="noes">No Spanish version of this line yet.</div>' : '');
 }
 
@@ -10635,7 +10704,7 @@ function _gKase(c){
   var sv = _gPosLoad(c);
   _g.kase = c; _g.step = sv ? sv.step : 'greet'; _g.stack = sv ? sv.stack : []; _g.ret = sv ? sv.ret : null;
 }
-function renderGuided(r, S, named, warm){
+function renderGuided(r, S, named, warm, firstOverride){
   var b='', st=_g.step, es=(lang()==='es');
   b+='<div class="ltag">GUIDED '+langChips()+' <span class="mut" style="font-weight:400;letter-spacing:0">&middot; step '+(_g.stack.length+1)+'</span></div>';
   /* ---- objection detour */
@@ -10678,7 +10747,7 @@ function renderGuided(r, S, named, warm){
   if(s.rail){
     var rl=(es&&s.rail.es)?s.rail.es:s.rail.en;
     rl.forEach(function(p){ b+='<div class="say'+(es&&s.rail.es?' es':'')+'">'+esc(fillScript(p,r))+'</div>'; });
-  } else { b+=say(en, esl, r); }
+  } else { b+=say(en, esl, r, s.id==='greet' ? firstOverride : ''); }
   b+=_gTone(tone)+_gListen(listen);
   b+='<div class="ltag">THEY SAID&hellip; tap it</div><div class="objs">';
   br.forEach(function(x){ b+=_gBtn(x[0],x[1]); });
@@ -10726,12 +10795,14 @@ function renderSheet(r){
   var SCRIPT = (r && r.st==='BAL' && SCRIPT_ALL.bal) ? SCRIPT_ALL.bal : SCRIPT_ALL;
   // Named vs anonymous opener — see firstName(). No usable name means ask for the owner instead of
   // greeting a company, a placeholder, or a name the card just told him not to use.
-  var named = !!firstName(r);
-  var warm = named && isWarm(r);
+  var _wpName=wpContactName(r,phIdx), _wpFirst=_wpName ? firstName({o:_wpName,on:_wpName}) : '';
+  var _scriptFirst=_wpFirst || firstName(r);
+  var named = !!_scriptFirst;
+  var warm = !_wpFirst && named && isWarm(r);  // a newly identified number is not a prior warm owner call
   var opEN = warm ? SCRIPT.op.wen : (named ? SCRIPT.op.en : SCRIPT.op.aen);
   var opES = warm ? SCRIPT.op.wes : (named ? SCRIPT.op.es : SCRIPT.op.aes);
   // PEEK — the first thing out of his mouth, plus the close cue, always one glance away.
-  var op = fillScript(opEN, r);
+  var op = fillScript(opEN, r, _scriptFirst);
   // The peek is the doorway. In GUIDED mode it says so in gold — the first line of the opener plus
   // "tap to start" — so the guided call is impossible to miss (the toggle used to hide in the drawer).
   var _guidedOn = !!(SCRIPT.flow && SCRIPT.flow.length && _g.on);
@@ -10760,7 +10831,7 @@ function renderSheet(r){
     }
     if(_g.on){
       try{
-        b += renderGuided(r, SCRIPT, named, warm);
+        b += renderGuided(r, SCRIPT, named, warm, _scriptFirst);
         $('sbody').innerHTML = b;
         _gWire();
         return;
@@ -10782,14 +10853,14 @@ function renderSheet(r){
     b += '</details>';
   }
   b += '<div class="ltag">THE OPENER '+langChips()+'</div>'
-        + say(opEN, opES, r)
+        + say(opEN, opES, r, _scriptFirst)
         + (named ? '' : '<div class="noes">No usable first name on this lead &mdash; ask for the owner rather than guessing at one.</div>');
 
   // STATUS FRAME (NEPQ) — read straight after the opener, before any question. Lowers the "he's about
   // to pitch me" pressure; their "yes, that'd help" is the first micro-commitment. Homeowner lane only.
   if(SCRIPT.frame){
     b += '<div class="ltag">THE FRAME &mdash; set this BEFORE any question</div>'
-       + say(SCRIPT.frame.en, SCRIPT.frame.es, r);
+       + say(SCRIPT.frame.en, SCRIPT.frame.es, r, _scriptFirst);
   }
 
   // NEPQ question stack -- only after the opener lands. Get them talking; the problem sells itself.
@@ -10798,7 +10869,7 @@ function renderSheet(r){
     SCRIPT.q.forEach(function(q, ix){
       b += '<div class="ltag" style="margin-top:9px">'+(ix+1)+' &middot; '+esc(q.k||'')+'</div>'
         + (q.w ? '<div class="mut" style="font-size:12px">'+esc(q.w)+'</div>' : '')
-        + say(q.en, q.es, r);
+        + say(q.en, q.es, r, _scriptFirst);
     });
   }
 
@@ -10807,14 +10878,14 @@ function renderSheet(r){
   if(SCRIPT.probe && SCRIPT.probe.en && SCRIPT.probe.en.length){
     b += '<div class="ltag">WHEN THEY GET VAGUE &mdash; echo it back, get specific</div>';
     SCRIPT.probe.en.forEach(function(p, ix){
-      b += say(p, (SCRIPT.probe.es && SCRIPT.probe.es[ix]) || p, r);
+      b += say(p, (SCRIPT.probe.es && SCRIPT.probe.es[ix]) || p, r, _scriptFirst);
     });
   }
 
   // BRIDGE (NEPQ Transition Formula) — tie their words + emotion together right before the advisor ask.
   if(SCRIPT.bridge){
     b += '<div class="ltag">THE BRIDGE &mdash; then hand off to the advisor</div>'
-       + say(SCRIPT.bridge.en, SCRIPT.bridge.es, r);
+       + say(SCRIPT.bridge.en, SCRIPT.bridge.es, r, _scriptFirst);
   }
 
   // CIOC as nav — tap a beat, get its words.
@@ -10826,7 +10897,7 @@ function renderSheet(r){
     b += '<div class="mut" style="font-size:12px">'+esc(c.w)+'</div><div class="say">'+esc(c.s)+'</div>';
   }
 
-  b += '<div class="ltag">IF YOU ONLY GET 15 SECONDS</div><div class="say">'+esc(fillScript(SCRIPT.f15, r))+'</div>';
+  b += '<div class="ltag">IF YOU ONLY GET 15 SECONDS</div><div class="say">'+esc(fillScript(SCRIPT.f15, r, _scriptFirst))+'</div>';
 
   /* VOICEMAIL script, in the sheet so it is one glance away DURING the call (the sheet stays open on
      the outcome screen). Was gated behind a post-call "Done reading" wall; "Left voicemail" now just
@@ -10844,13 +10915,13 @@ function renderSheet(r){
         on Carlos's page the voicemail would leave Alejandro's callback. Say so above the words. */
      + _vmWarnHtml()
      + (_vmHold(r, phIdx) ? '<div class="nc">'+esc(_vmHold(r, phIdx))+'</div>'
-        : (SCRIPT.vm ? say(SCRIPT.vm.en, SCRIPT.vm.es, r) : say(VMEN, VMES, r)));
+        : (SCRIPT.vm ? say(SCRIPT.vm.en, SCRIPT.vm.es, r, _scriptFirst) : say(VMEN, VMES, r, _scriptFirst)));
 
   // BUSY / CALL ME BACK (NEPQ Calendar Commitment) — the most common early bail. Flip status: YOUR
   // time is the scarce thing. Its own block so it's one glance away, not buried in the drill pack.
   if(SCRIPT.busy){
     b += '<div class="ltag">&ldquo;I&rsquo;M BUSY / CALL ME BACK&rdquo; &mdash; flip it, don&rsquo;t chase</div>'
-       + say(SCRIPT.busy.en, SCRIPT.busy.es, r);
+       + say(SCRIPT.busy.en, SCRIPT.busy.es, r, _scriptFirst);
   }
 
   // OBJECTIONS — tap what you are hearing.
