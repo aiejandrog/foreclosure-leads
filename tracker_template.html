@@ -11569,7 +11569,7 @@ function genDialReady(r){
     +   'p.b.querySelector(".does").textContent="✓ "+p.es+" — registrado";'
     + '});'
     + 'function _bridge(m,b,en,es){'
-    +   'try{fetch("http://127.0.0.1:8823/mark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({c:m.dialoutcome.c,k:"dialoutcome",extra:{out:m.dialoutcome.out}})})'
+    +   'try{fetch("http://127.0.0.1:8823/mark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({c:m.dialoutcome.c,k:"dialoutcome",mid:m._mid,extra:{out:m.dialoutcome.out}})})'
     +   '.then(function(r){var g=r&&r.ok;'
     +     'b.querySelector(".doen").textContent=(g?"⚠ "+en+" — board did not confirm; sent to bridge":"✗ "+en+" — NOT logged");'
     +     'b.querySelector(".does").textContent=(g?"⚠ "+es+" — al puente":"✗ "+es+" — NO registrado");'
@@ -14247,8 +14247,8 @@ function genMorningWorker(lane, autostart){
     +   'window.addEventListener("pagehide",function(){'
     +     'try{'
     +       'var out=[];'
-    +       'Object.keys(PENDACK).forEach(function(k){ var p=PENDACK[k]; try{clearTimeout(p.t);}catch(e){} if(p.m&&p.m.workerAct) out.push(p.m.workerAct); });'
-    +       'MARKQ.forEach(function(m){ if(m&&m.workerAct) out.push(m.workerAct); });'
+    +       'Object.keys(PENDACK).forEach(function(k){ var p=PENDACK[k]; try{clearTimeout(p.t);}catch(e){} if(p.m&&p.m.workerAct) out.push(Object.assign({mid:p.m._mid},p.m.workerAct)); });'
+    +       'MARKQ.forEach(function(m){ if(m&&m.workerAct) out.push(Object.assign({mid:m._mid},m.workerAct)); });'
     +       'out.forEach(function(w){ try{ navigator.sendBeacon("http://127.0.0.1:8823/mark", new Blob([JSON.stringify(w)],{type:"text/plain"})); }catch(e){} });'
     // ownership handed to the bridge: clearing both stops a bfcache restore from double-beaconing
     // the same marks on the next pagehide
@@ -14271,7 +14271,7 @@ function genMorningWorker(lane, autostart){
     // retirement, /retrace request) — losing it silently re-dials dead numbers forever.
     +     'if(["sent","callout","text","callq","done","skip","badnum"].indexOf(m.workerAct.k)<0) return;'
     +     'MARKQ.push(m);'
-    +     'try{fetch("http://127.0.0.1:8823/mark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(m.workerAct)}).catch(function(){});}catch(e){}'
+    +     'try{fetch("http://127.0.0.1:8823/mark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({mid:m._mid},m.workerAct))}).catch(function(){});}catch(e){}'
     +     '_markBanner();'
     +   '}'
     +   'function _markBanner(){'
@@ -15719,6 +15719,24 @@ function openMorningWorker(lane, autostart){
   return _openDoc(genMorningWorker(lane || '', !!autostart), {keepOpener:true});
 }
 
+// Mark ids already applied, PERSISTED. A worker mark can reach this board live AND be buffered
+// to the bridge (ack lost, retry window, pagehide beacon); the boot replay of /marks then re-posted
+// it under a fresh id and wrote a second touch stamped with the replay time. The worker now sends
+// its own id to the bridge, replay re-uses it, and this set survives the board reload. 30-day TTL.
+function _midSeen(mid){
+  var S = window.__seenMids;
+  if(!S){
+    S = {};
+    try{ S = JSON.parse(localStorage.getItem('fcSeenMids') || '{}') || {}; }catch(e){ S = {}; }
+    var cut = Date.now() - 30*864e5;
+    Object.keys(S).forEach(function(k){ if(!(S[k] > cut)) delete S[k]; });
+    window.__seenMids = S;
+  }
+  if(S[mid]) return true;
+  S[mid] = Date.now();
+  try{ localStorage.setItem('fcSeenMids', JSON.stringify(S)); }catch(e){}
+  return false;
+}
 // listen for outcome logging coming back from the Dial-Ready tab — the workflow's #1 pick.
 // The Dial-Ready tab shows the 6-button outcome bar right under the tap-to-dial buttons; when
 // tapped, it posts {dialoutcome:{c,out}} back here so the SAME code path used by the after-call
@@ -15731,9 +15749,7 @@ window.addEventListener('message', function(ev){
   // retrying instead of dropping the outcome into a page that cannot record it yet.
   if(!DATA || !DATA.length) return;
   if(ev.data._mid){
-    window.__seenMids = window.__seenMids || {};
-    var _dup2 = !!window.__seenMids[ev.data._mid];
-    window.__seenMids[ev.data._mid] = 1;
+    var _dup2 = _midSeen(ev.data._mid);
     try{ if(ev.source) ev.source.postMessage({workerAck:ev.data._mid}, '*'); }catch(e){}
     if(_dup2) return;
   }
@@ -15830,9 +15846,7 @@ window.addEventListener('message', function(ev){
   // the child cannot tell "logged" from "vanished" without this reply; it retries until acked.
   // A retried mark that already landed is re-acked and dropped so it can never double-process.
   if(ev.data._mid){
-    window.__seenMids = window.__seenMids || {};
-    var _dup = !!window.__seenMids[ev.data._mid];
-    window.__seenMids[ev.data._mid] = 1;
+    var _dup = _midSeen(ev.data._mid);
     try{ if(ev.source) ev.source.postMessage({workerAck:ev.data._mid}, '*'); }catch(e){}
     if(_dup) return;
   }
@@ -20877,7 +20891,7 @@ async function boot(){
         window.__replaying = true;
         j.marks.forEach(function(m, i){
           if(!m || !m.c || !m.k) return;
-          var mid = 'replay-' + i + '-' + (m.ts_utc || '');
+          var mid = m.mid ? String(m.mid) : 'replay-' + i + '-' + (m.ts_utc || '');
           try{
             if(m.k === 'dialoutcome'){
               window.postMessage({dialoutcome:{c:m.c, out:(m.extra && m.extra.out)}, _mid:mid}, '*');

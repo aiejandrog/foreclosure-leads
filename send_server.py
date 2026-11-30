@@ -2360,6 +2360,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {'ok': False, 'err': 'bad json'})
         rec = {'ts_utc': dt.datetime.now(dt.timezone.utc).isoformat(),
                'c': str(d.get('c') or ''), 'k': str(d.get('k') or ''), 'extra': d.get('extra')}
+        # the worker's own mark id: the board's replay re-uses it so a mark it already applied live
+        # is skipped instead of written twice
+        if d.get('mid'):
+            rec['mid'] = str(d.get('mid'))[:80]
         try:
             with _NOTES_LOCK:      # serialized against /marks/consumed's read->truncate->replace
                 with open(os.path.join(HERE, 'worker_marks.jsonl'), 'a', encoding='utf-8') as f:
