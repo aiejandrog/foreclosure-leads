@@ -791,8 +791,13 @@ def main():
         prev.update(_merge)
         json.dump(prev, open(OUT, 'w', encoding='utf-8'), indent=1)
         if _held:
-            print('PRESERVED %d existing resolution(s) — PaGis failed on those cases this run; '
-                  'they were NOT blanked. Retry when the service is up.' % len(_held))
+            _hu = sum(1 for c in _held if out[c].get('confidence') == 'unknown')
+            if _hu:
+                print('PRESERVED %d existing resolution(s) — PaGis failed on those cases this run; '
+                      'they were NOT blanked. Retry when the service is up.' % _hu)
+            if len(_held) - _hu:
+                print('KEPT %d address(es) from the owner-name resolver — no legal description to '
+                      'check on those cases (not a service failure).' % (len(_held) - _hu))
         _unk = sum(1 for r in out.values() if r.get('confidence') == 'unknown')
         if _unk:
             print('%d record(s) could not be asked (service errors) — reported as unknown, '
