@@ -9593,7 +9593,8 @@ function fileLinks(r){
   if(r.mw){
     var mq = wpSearchAddr({a: r.mw});
     var mst = (String(r.mw).toUpperCase().match(/\b([A-Z]{2})\s+\d{5}(?:-?\d{4})?\s*$/) || [])[1];
-    if(wpOk(mq) && (!mst || mst === 'FL') && mq !== wpQ)
+    var mfl = mst === 'FL' || /,\s*(FL|FLORIDA)[^,]*$/i.test(String(r.mw));   // a positive Florida match only
+    if(wpOk(mq) && mfl && mq !== wpQ)
       L.push(["Whitepages owner's mailing addr", 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(mq)]);
   }
   if(nm && wpSlug(nm))

@@ -77,6 +77,9 @@ CASES = {
     'same': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-2', 'mw': PROP},
     'oos': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-3', 'mw': '9 ELM ST, ALBANY, NY 12201'},
     'nocomma': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-4', 'mw': '9 ELM ST LAKE WORTH FL'},
+    'nozip': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-7', 'mw': '9 ELM ST, ALBANY, NY'},
+    'canada': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-8', 'mw': '5 KING ST, TORONTO, ON M5V 2T6'},
+    'foreign': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-9', 'mw': '12 CALLE 5, BOGOTA, COLOMBIA'},
     'nocity': {'ct': 'PA', 'a': '200 SW 2ND ST, FL 33401', 'o': 'DOE JANE', 'c': 'T-5'},
     'nonum': {'ct': 'PA', 'a': 'SW 2ND ST, WEST PALM BEACH, FL 33401', 'o': 'DOE JANE', 'c': 'T-6'},
 }
@@ -89,6 +92,8 @@ rec('mailing address link carries the Whitepages spelling',
 rec('property link still there next to it', 'Whitepages addr' in out['mail'])
 rec('mailing address equal to the property: no second link', ML not in out['same'], out['same'])
 rec('out-of-state mailing address: no ", FL" link', ML not in out['oos'], out['oos'])
+for k in ('nozip', 'canada', 'foreign'):
+    rec('no US ZIP, not Florida (%s): no ", FL" link' % k, ML not in out[k], out[k])
 rec('comma-less mailing address with no parseable city: no link', ML not in out['nocomma'], out['nocomma'])
 rec('no city: no address link', 'Whitepages addr' not in out['nocity'], out['nocity'])
 rec('no city: the name search is the lookup, statewide',
