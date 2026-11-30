@@ -242,7 +242,14 @@ try:
     # run slice of the two logs, and the free balance probe, pick the reason. The probe fails soft.
     _st_logs = skiptrace_health.latest_skiptrace_logs(HERE) if IS_RUNNER else ''
     _st_bal = skiptrace_health.probe_tracerfy_balance()
-    if _tds:
+    # PAID SKIP-TRACE RETIRED (2026-11-29, Alejandro: "no tracefy no batch data just whitepages with callmode
+    # on find a number"). Phones now come from Whitepages pages pasted into Call Mode, so a stale Tracerfy
+    # date is the plan, not a fault: it FAILed every night and set the run's rc=4, hiding real breaks.
+    # Re-arms itself if paid tracing is switched back on (DEALFLOW_PAID=1).
+    if _tds and os.environ.get('DEALFLOW_PAID', '') != '1':
+        add('PASS', 'skiptrace freshness', 'paid skip-trace retired 2026-11-29 (numbers via Whitepages in Call Mode '
+            'Find a number); last paid trace %s, %d cached' % (max(_tds).isoformat(), len(_str)))
+    elif _tds:
         _sage = (_dt2.date.today() - max(_tds)).days
         skiptrace_health.report_skiptrace_health(
             add, age_days=_sage, when_iso=max(_tds).isoformat(), cached=len(_str),
