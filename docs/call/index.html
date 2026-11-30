@@ -2302,6 +2302,38 @@ function laneDef(k){ for(var q=0;q<LANES.length;q++) if(LANES[q].k===k) return L
    again — the silent-suppression failure this codebase keeps re-learning. 90 minutes, and an
    outcome clears it outright. */
 var SEAT_TTL_MS = 90*60*1000, SEAT_ALL = false;
+/* A number you found and saved from Whitepages belongs to the device that did that work for one
+   visit. Case-number seat buckets are for dividing the scraped queue; they must not stop the person
+   who just found a real number from opening the prospect. Device-local (never team-synced), expires
+   when the caller advances to another lead or after 90 minutes, and does not bypass a live teammate
+   claim or any suppression. */
+var _WPWORK_KEY = 'fcWpWork';
+function _wpWorkRead(){
+  try{ var x=JSON.parse(localStorage.getItem(_WPWORK_KEY)||'{}'); return x && typeof x==='object' && !Array.isArray(x) ? x : {}; }
+  catch(e){ return {}; }
+}
+function _wpWorkMine(c){
+  if(!c) return false;
+  var w=_wpWorkRead()[c], d='';
+  if(!w || !w.ts || Date.now()-w.ts<0 || Date.now()-w.ts>SEAT_TTL_MS) return false;
+  try{ d=(typeof _deviceId==='function') ? _deviceId() : ''; }catch(e){ return false; }
+  return !!d && w.d===d && w.by===caller();
+}
+function _wpWorkTake(c){
+  if(!c) return;
+  try{
+    var d=(typeof _deviceId==='function') ? _deviceId() : '';
+    if(!d) return;
+    var x=_wpWorkRead(), now=Date.now();
+    Object.keys(x).forEach(function(k){ if(!x[k] || !x[k].ts || now-x[k].ts>SEAT_TTL_MS) delete x[k]; });
+    x[c]={d:d, by:caller(), ts:now};
+    var ks=Object.keys(x); while(ks.length>30) delete x[ks.shift()];
+    localStorage.setItem(_WPWORK_KEY, JSON.stringify(x));
+  }catch(e){}
+}
+function _wpWorkRelease(c){
+  try{ var x=_wpWorkRead(); if(x[c]){ delete x[c]; localStorage.setItem(_WPWORK_KEY, JSON.stringify(x)); } }catch(e){}
+}
 /* Baked seat wins outright. fcSeat is shared per-origin with the other seat's page, so a value
    left there by an old test could otherwise hide EVERYTHING on a page that already holds one half. */
 function _seat(){ if(SEAT) return SEAT;
@@ -2313,7 +2345,8 @@ function _seatSet(n, i, w){
   else localStorage.setItem('fcSeat', JSON.stringify({n:n, i:i, w:(w||'').slice(0,18)}));
   i=0; try{ render(); }catch(e){}
 }
-function _seatMine(r){ var s=_seat(); if(!s || SEAT_ALL) return true;
+function _seatMine(r){ if(r && _wpWorkMine(r.c)) return true;
+  var s=_seat(); if(!s || SEAT_ALL) return true;
   if(typeof r.sb !== 'number') return true;    // unstamped row (older build) -> visible to all,
   return (r.sb % s.n) === s.i; }               // never silently dropped from every queue at once
 /* Who holds a live claim on this case, or '' — MY OWN claim never counts against me. */
@@ -3231,6 +3264,7 @@ function screenTeamKey(){
    lead's own position when the intended successor is also gone, and holds position when both
    vanished — because then everything at `i` has already shifted down. */
 function advance(workedC, nextC){
+  _wpWorkRelease(workedC);           /* keep the manual handoff through all numbers; drop it on leaving this prospect */
   var _wl = lane, _rest = _qvRestore();
   _MOVE = 1;                        /* a deliberate move: render() may leave the lead it is on */
   try{ vmClose(); }catch(e){}   /* never leave the full-screen voicemail over the next screen */   // _rest: he was on a one-off; view, lane and card are back
@@ -4054,6 +4088,7 @@ function lkSave(c, raw, viaClip){
   var n = notes[c] || (notes[c] = {});
   n.phone = num;
   n.wpm = n.wpm || []; if(n.wpm.indexOf(num) < 0) n.wpm.push(num);
+  _wpWorkTake(c);  // the person who found this owner number gets this card for the work-through
   row.ps = ['wpm'];
   try{ recAdd(c); }catch(e){}
   saveNotes(); try{ queueSync(); }catch(e){}
@@ -4532,6 +4567,7 @@ function wpcSave(c){
       if(it.k === 'o'){
         n.wpm = n.wpm || []; if(n.wpm.indexOf(v.num) < 0) n.wpm.push(v.num);
         if(!_lkDigits(n.phone)) n.phone = v.num;
+        if(WPC && WPC.from !== 'card') _wpWorkTake(c);
         _addNum(r, v.num); if(!res.first) res.first = v.num; res.p++;
       } else {
         n.wpr = n.wpr || [];
