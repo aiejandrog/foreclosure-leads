@@ -577,8 +577,9 @@ def adds_debt_only(r0, r1):
                     ('surv', 'junior', 'mtg_open_unpriced', 'hoa_open', 'code_open', 'irs_open', 'other_open_unpriced'))
             # an added OLDER mortgage can become the foreclosing loan and turn the seniors into juniors:
             # surv rises while the surviving senior (foreclosure_leads._senior_surviving) falls to 0
-            and senior(r1) >= senior(r0)
-            and (r1.get('first_bp') == r0.get('first_bp') or (r1.get('first_est') or 0) >= (r0.get('first_est') or 0)))
+            and senior(r1) >= senior(r0))
+    # first_est may fall: a newer, smaller loan nearer the judgment becomes the foreclosing one and the
+    # older loan survives (more surviving debt = the safe side); the senior check above covers the unsafe move
 
 
 def apply_narrowed(res, entry, models, folio, judg, an_kw):

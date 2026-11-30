@@ -126,6 +126,18 @@ class UnitTests(Base):
         self.assertEqual(out['surv'] - out['juniors_post'], 300000)
         self.assertEqual(out['first_bp'], res['first_bp'])
 
+    def test_a_newer_smaller_mortgage_is_kept_even_though_first_est_falls(self):
+        # skeptic repro 2: deed 2014, open 150k (2015), judgment 100k. A narrowed 90k dated 2021 is the
+        # real foreclosing loan; the 150k then survives. first_est falls 150k -> 90k but surviving debt
+        # rises 0 -> 150k (the safe side), so the add must be ACCEPTED.
+        models = [rec(1, '06/01/2014', 'DEED - DED', ('25000', '1'), FOLIO),
+                  rec(2, '01/15/2015', 'MORTGAGE - MOR', ('25100', '1'), FOLIO, amt=150000)]
+        res = RL.analyze(models, FOLIO, 100000)
+        newer = rec(5, '03/04/2021', 'MORTGAGE - MOR', ('32000', '1'), FOLIO, amt=90000)
+        res1 = dict(res, **RL.analyze(models + [newer], FOLIO, 100000))
+        self.assertGreaterEqual(res1['surv'] - res1['juniors_post'], res['surv'] - res['juniors_post'])
+        self.assertTrue(RL.adds_debt_only(res, res1))
+
     def test_keyless_rows_are_deduped(self):
         models = full()
         res = RL.analyze(models, FOLIO, 90000)
