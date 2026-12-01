@@ -1,54 +1,54 @@
 {
  "alerts": [
   {
-   "at": "2026-11-30T11:30:36-05:00",
+   "at": "2026-11-30T21:10:13-05:00",
    "key": "bounce-rate",
    "severity": "fail",
-   "text": "Trailing 7-day lower bound 12.4% (raw 18.7%, 20 of 107) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
+   "text": "Trailing 7-day lower bound 10.8% (raw 16.3%, 20 of 123) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
   },
   {
-   "at": "2026-11-30T11:30:36-05:00",
+   "at": "2026-11-30T21:10:13-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 11-29 21:00): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 11-30 21:10): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-11-30T11:30:36-05:00",
+   "at": "2026-11-30T21:10:13-05:00",
    "key": "paid-reads-cap",
    "severity": "warn",
-   "text": "Paid reads $18.89 of $21.34 (89%) this month, warn at 80%."
+   "text": "Paid reads $18.90 of $21.34 (89%) this month, warn at 80%."
   },
   {
-   "at": "2026-11-30T11:30:36-05:00",
+   "at": "2026-11-30T21:10:13-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-11-30T11:30:36-05:00",
+ "published_at": "2026-11-30T21:10:13-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 10,
    "filings": 3763,
-   "holds": 1215,
+   "holds": 1216,
    "last_http_status": 0,
-   "leads_checked": 27,
+   "leads_checked": 20,
    "match_s": 2,
-   "needing_search": 4987,
+   "needing_search": 4972,
    "provider": "courtlistener",
-   "pull_age_h": 2.12,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "budget",
-   "requests_used": 115,
-   "searched_this_run": 27,
+   "reason": "time_budget",
+   "requests_used": 100,
+   "searched_this_run": 20,
    "starved_runs": 0,
-   "truncated": 2
+   "truncated": 5
   },
   "bounce": {
    "ceiling": 0.1,
@@ -71,26 +71,26 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.12438379319362988,
-   "mailed": 107,
+   "lb": 0.1077947851092691,
+   "mailed": 123,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": true,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
    "post_dead": 20,
-   "post_lb": 0.12438379319362988,
-   "post_mailed": 107,
-   "post_rate": 0.18691588785046728,
+   "post_lb": 0.1077947851092691,
+   "post_mailed": 123,
+   "post_rate": 0.16260162601626016,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.18691588785046728,
+   "rate": 0.16260162601626016,
    "readable": true,
    "trailing_blocked": true,
    "window": 7
   },
   "captcha": {
-   "usd": 2.71922
+   "usd": 2.71025
   },
   "clerk_bk": {
    "readable": false
@@ -124,7 +124,7 @@
      "run_end": 1,
      "send_answer": 11,
      "task_open": 1,
-     "worker_loaded": 1
+     "worker_loaded": 4
     },
     "no_email": {
      "none": 5
@@ -135,7 +135,7 @@
      "unverified_first_touch": 1,
      "unverified_recipient": 3
     },
-    "rows": 22,
+    "rows": 25,
     "skipped": {}
    }
   },
@@ -156,10 +156,10 @@
    "cap": 21.34,
    "month": "2026-11",
    "readable": true,
-   "spent": 18.8913
+   "spent": 18.9003
   },
   "readiness": {
-   "at": "2026-11-29T21:00:04-05:00",
+   "at": "2026-11-30T21:10:13-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
