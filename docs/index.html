@@ -21009,18 +21009,20 @@ async function boot(){
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'visible'){ _expTick(); _dayTick(); }
   });
-  // REPLAY bridge-buffered marks. worker_marks.jsonl was write-only — a mark that outlived its
-  // worker tab was safe on disk and useless forever. Fetch it from the local bridge and re-inject
-  // each mark through this page's OWN message listeners (self-postMessage = byte-identical
-  // semantics, zero duplicated branch logic), then tell the bridge how far we consumed.
-  setTimeout(function(){
-    try{
-      fetch('http://127.0.0.1:8823/marks').then(function(r){ return r.json(); }).then(function(j){
+  // REPLAY bridge-buffered marks. Poll as well as replaying at boot: the board can already be open
+  // when Morning Worker starts buffering (the old one-shot boot fetch then ran BEFORE those marks).
+  // Web Locks makes the bridge's single-consumer offset safe when two board tabs are open.
+  var _markReplayBusy = false;
+  function _replayBridgeMarks(){
+    if(_markReplayBusy || !DATA || !DATA.length) return;
+    _markReplayBusy = true;
+    var run = function(){
+      return fetch('http://127.0.0.1:8823/marks').then(function(r){
+        if(!r.ok) throw new Error('bridge'); return r.json();
+      }).then(function(j){
         if(!j || !j.ok || !(j.marks||[]).length) return;
-        // __replaying bypasses logTouch's confirm() guards: a replayed mark documents a contact
-        // that ALREADY happened — the guards' own "proceed = document it" semantics — and a
-        // blocking modal at boot+5s (suppressed in background tabs) silently dropped exactly the
-        // compliance-weight marks. _dialedAfter still flags any post-opt-out contact for cure.
+        // __replaying bypasses logTouch's confirm() guards: these marks document actions that
+        // ALREADY happened. _dialedAfter still flags any post-opt-out contact for cure.
         window.__replaying = true;
         j.marks.forEach(function(m, i){
           if(!m || !m.c || !m.k) return;
@@ -21033,18 +21035,28 @@ async function boot(){
             }
           }catch(e){}
         });
-        setTimeout(function(){
+        return new Promise(function(resolve){ setTimeout(resolve, 1000); }).then(function(){
           window.__replaying = false;
-          try{
-            fetch('http://127.0.0.1:8823/marks/consumed', {method:'POST',
-              headers:{'Content-Type':'application/json'}, body:JSON.stringify({offset:j.offset})});
-          }catch(e){}
-          if(typeof _shareToast === 'function')
-            _shareToast('Recovered ' + j.marks.length + ' buffered mark(s) from the bridge.');
-        }, 1000);
-      }).catch(function(){});                              // no bridge = silent no-op, like every bridge call
-    }catch(e){}
-  }, 4000);
+          return fetch('http://127.0.0.1:8823/marks/consumed', {method:'POST',
+            headers:{'Content-Type':'application/json'}, body:JSON.stringify({offset:j.offset})
+          }).then(function(r){ return r.json(); }).then(function(done){
+            if(done && done.ok && typeof _shareToast === 'function')
+              _shareToast('Recovered ' + j.marks.length + ' buffered mark(s) from the bridge.');
+          });
+        });
+      });
+    };
+    var job = (navigator.locks && navigator.locks.request)
+      ? navigator.locks.request('dealflow-worker-mark-replay', {ifAvailable:true}, function(lock){
+          return lock ? run() : null;
+        })
+      : run();
+    Promise.resolve(job).catch(function(){}).then(function(){
+      window.__replaying = false; _markReplayBusy = false;
+    });
+  }
+  setTimeout(_replayBridgeMarks, 4000);
+  setInterval(_replayBridgeMarks, 10000);
 }
 /* Re-sync every baked r.days integer with the live _saleDays value. The live recompute fixed the
    lanes and gates, but dozens of consumers (main-table sort, weekOnly, dashboard tiles, first-mover
