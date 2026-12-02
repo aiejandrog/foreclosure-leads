@@ -1,48 +1,48 @@
 {
  "alerts": [
   {
-   "at": "2026-12-01T12:57:05-05:00",
+   "at": "2026-12-01T21:15:08-05:00",
    "key": "bounce-rate",
    "severity": "fail",
    "text": "Trailing 7-day lower bound 10.0% (raw 15.5%, 18 of 116) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
   },
   {
-   "at": "2026-12-01T12:57:05-05:00",
+   "at": "2026-12-01T21:15:08-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 11-30 21:10): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-01 21:15): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-01T12:57:05-05:00",
+   "at": "2026-12-01T21:15:08-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-01T12:57:05-05:00",
+ "published_at": "2026-12-01T21:15:08-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 5,
    "filings": 3889,
-   "holds": 1245,
+   "holds": 1257,
    "last_http_status": 0,
-   "leads_checked": 22,
-   "match_s": 7,
-   "needing_search": 5093,
+   "leads_checked": 29,
+   "match_s": 12,
+   "needing_search": 5071,
    "provider": "courtlistener",
-   "pull_age_h": 2.05,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
    "reason": "time_budget",
-   "requests_used": 100,
-   "searched_this_run": 22,
+   "requests_used": 95,
+   "searched_this_run": 29,
    "starved_runs": 0,
-   "truncated": 2
+   "truncated": 0
   },
   "bounce": {
    "ceiling": 0.1,
@@ -118,7 +118,7 @@
      "run_end": 1,
      "send_answer": 33,
      "task_open": 1,
-     "worker_loaded": 1
+     "worker_loaded": 2
     },
     "no_email": {
      "none": 4
@@ -129,7 +129,7 @@
      "unverified_first_touch": 1,
      "unverified_recipient": 4
     },
-    "rows": 43,
+    "rows": 44,
     "skipped": {}
    }
   },
@@ -153,7 +153,7 @@
    "spent": 0.7437
   },
   "readiness": {
-   "at": "2026-11-30T21:10:13-05:00",
+   "at": "2026-12-01T21:15:08-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
