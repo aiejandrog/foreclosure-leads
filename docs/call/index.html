@@ -4554,7 +4554,9 @@ function _wpCaptureItems(r, raw){
   var s=String(raw||''); if(!r || !s || typeof wpParse!=='function') return null;
   var a=[]; try{ a=wpParse(s, r.o || r.on || ownerLabel(r), r.c) || []; }catch(e){ return null; }
   var page=/owners?\s*(?:&|and)\s*residents?|cell\s+phone|landline|email\s+address|relatives|associates/i.test(s);
-  return page && a.some(function(x){ return x && x.nm; }) ? a : null;
+  /* A full copied page still counts when Whitepages supplied an email but its name line did not
+     survive select-all. Keep that address in the capture instead of falling back to phone-only. */
+  return page && a.some(function(x){ return x && (x.nm || x.t === 'e'); }) ? a : null;
 }
 function wpParse(text, owner, c){
   var own = _wpcNameTokens(owner), out = [], seen = {}, body = false;   /* body: a person or phone has appeared */
@@ -4571,6 +4573,8 @@ function wpParse(text, owner, c){
       return;
     }
     var who = curOwn === true ? 'o' : (curOwn === false ? (sect === 'r' ? 'r' : 'u') : (sect === 'r' ? 'r' : 'o'));
+    /* Don't turn an email with no confidently mapped person into a sendable owner address. */
+    var emailWho = curOwn === true ? 'o' : (sect === 'r' ? 'r' : 'u');
     /* emails: a masked local part (j***n@) must not yield the tail after the stars */
     var re = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, m;
     while((m = re.exec(line))){
@@ -4581,7 +4585,7 @@ function wpParse(text, owner, c){
       seen['e' + a] = 1;
       if(!body) continue;                                        /* header / account menu: not a person's email */
       if(c && _wpcEverywhere(a, c)){ out.push({t:'e', v:a, k:'x', nm:'on every Whitepages page you paste - your account?'}); continue; }
-      out.push({t:'e', v:a, k:who, nm:cur || ''});
+      out.push({t:'e', v:a, k:emailWho, nm:cur || ''});
     }
     var rp = /(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})(?![\d*])/g, q;
     while((q = rp.exec(line))){
@@ -4735,6 +4739,13 @@ function wpcSave(c){
     else { var _k = (r.p || []).map(function(x){ return _lkDigits(x); }).indexOf(_lkDigits(n.phone)); if(_k >= 0){ phIdx = _k; screenLead(); } }
     try{ _lkSaveState(); }catch(e){}
     return res;
+  }
+  /* An email that the page could not confidently map to the owner is saved as Not sure and is
+     deliberately not opened in the email composer. Keep the user on the exact prospect card. */
+  if(_from === 'lk' && !res.e){
+    LKFOCUS = c; BLANE = '__lk'; SCREEN = 'lead';
+    try{ _lkSaveState(); }catch(e){}
+    render(); return res;
   }
   if(res.e){
     var _em = (n.wpe || [])[n.wpe.length - 1];
