@@ -1,42 +1,42 @@
 {
  "alerts": [
   {
-   "at": "2026-12-02T16:41:34-05:00",
+   "at": "2026-12-02T21:13:36-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-01 21:15): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-02 21:13): on battery; battery 41% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-02T16:41:34-05:00",
+   "at": "2026-12-02T21:13:36-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-02T16:41:34-05:00",
+ "published_at": "2026-12-02T21:13:36-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 12,
+   "errors": 4,
    "filings": 3955,
-   "holds": 1279,
+   "holds": 1273,
    "last_http_status": 0,
-   "leads_checked": 11,
-   "match_s": 5,
-   "needing_search": 5205,
+   "leads_checked": 24,
+   "match_s": 8,
+   "needing_search": 5188,
    "provider": "courtlistener",
-   "pull_age_h": 1.92,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "time_budget",
-   "requests_used": 95,
-   "searched_this_run": 11,
+   "reason": "network",
+   "requests_used": 105,
+   "searched_this_run": 24,
    "starved_runs": 0,
-   "truncated": 3
+   "truncated": 1
   },
   "bounce": {
    "ceiling": 0.1,
@@ -147,7 +147,7 @@
    "spent": 1.461
   },
   "readiness": {
-   "at": "2026-12-01T21:15:08-05:00",
+   "at": "2026-12-02T21:13:36-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -166,8 +166,8 @@
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": true,
-   "pct": 79,
+   "on_ac": false,
+   "pct": 41,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
