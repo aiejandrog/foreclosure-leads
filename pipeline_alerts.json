@@ -1,19 +1,25 @@
 {
  "alerts": [
   {
-   "at": "2026-12-02T21:13:36-05:00",
+   "at": "2026-12-03T10:56:39-05:00",
+   "key": "bk-lookup",
+   "severity": "fail",
+   "text": "Federal bankruptcy pull failed (pull_failed). Non-Miami leads stay held."
+  },
+  {
+   "at": "2026-12-03T10:56:39-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
    "text": "Laptop readiness (checked 12-02 21:13): on battery; battery 41% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-02T21:13:36-05:00",
+   "at": "2026-12-03T10:56:39-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-02T21:13:36-05:00",
+ "published_at": "2026-12-03T10:56:39-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
@@ -21,22 +27,22 @@
   "bk_lookup": {
    "errors": 4,
    "filings": 3955,
-   "holds": 1273,
+   "holds": 1283,
    "last_http_status": 0,
-   "leads_checked": 24,
-   "match_s": 8,
-   "needing_search": 5188,
+   "leads_checked": 9,
+   "match_s": 7,
+   "needing_search": 5298,
    "provider": "courtlistener",
-   "pull_age_h": 0.0,
-   "pull_attempts": 0,
-   "pull_fail": "",
-   "pull_ok": true,
+   "pull_age_h": 1.61,
+   "pull_attempts": 1,
+   "pull_fail": "network",
+   "pull_ok": false,
    "readable": true,
-   "reason": "network",
-   "requests_used": 105,
-   "searched_this_run": 24,
+   "reason": "pull_failed",
+   "requests_used": 115,
+   "searched_this_run": 9,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 0
   },
   "bounce": {
    "ceiling": 0.1,
@@ -47,7 +53,7 @@
    "day_min": 20,
    "day_rate": 0.0,
    "day_sent": 0,
-   "dead": 18,
+   "dead": 17,
    "ft_cutoff": "2026-09-26T18:21:42+00:00",
    "ft_dead": 0,
    "ft_hard_bounces": 2,
@@ -59,26 +65,26 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.08941124520995951,
-   "mailed": 130,
+   "lb": 0.08460158144609937,
+   "mailed": 128,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
-   "post_dead": 18,
-   "post_lb": 0.08941124520995951,
-   "post_mailed": 130,
-   "post_rate": 0.13846153846153847,
+   "post_dead": 17,
+   "post_lb": 0.08460158144609937,
+   "post_mailed": 128,
+   "post_rate": 0.1328125,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.13846153846153847,
+   "rate": 0.1328125,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
   },
   "captcha": {
-   "usd": 2.0265
+   "usd": 1.56043
   },
   "clerk_bk": {
    "readable": false
@@ -95,7 +101,7 @@
    },
    "cap": 0,
    "caps": [],
-   "date": "2026-12-02",
+   "date": "2026-12-03",
    "eligible": 27,
    "judged": true,
    "paused": false,
@@ -107,23 +113,23 @@
     "ev": {
      "autostart_countdown": 1,
      "autostart_run": 1,
-     "no_email": 3,
+     "no_email": 5,
      "open_requested": 1,
      "run_end": 1,
-     "send_answer": 21,
+     "send_answer": 9,
      "task_open": 1,
      "worker_loaded": 1
     },
     "no_email": {
-     "none": 3
+     "none": 5
     },
-    "queued": 6,
+    "queued": 5,
     "readable": true,
     "refused": {
      "unverified_first_touch": 1,
-     "unverified_recipient": 6
+     "unverified_recipient": 8
     },
-    "rows": 30,
+    "rows": 20,
     "skipped": {}
    }
   },
@@ -132,19 +138,19 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-12-02",
+   "date": "2026-12-03",
    "failed_steps": [],
    "past_cutoff": true,
    "readable": true,
    "run_ok": true,
-   "started_at": 1796221336,
+   "started_at": 1796300102,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 21.34,
    "month": "2026-12",
    "readable": true,
-   "spent": 1.461
+   "spent": 2.4375
   },
   "readiness": {
    "at": "2026-12-02T21:13:36-05:00",
