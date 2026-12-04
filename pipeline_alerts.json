@@ -1,46 +1,40 @@
 {
  "alerts": [
   {
-   "at": "2026-12-03T10:56:39-05:00",
-   "key": "bk-lookup",
-   "severity": "fail",
-   "text": "Federal bankruptcy pull failed (pull_failed). Non-Miami leads stay held."
-  },
-  {
-   "at": "2026-12-03T10:56:39-05:00",
+   "at": "2026-12-03T21:08:15-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-02 21:13): on battery; battery 41% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-03 21:08): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-03T10:56:39-05:00",
+   "at": "2026-12-03T21:08:15-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-03T10:56:39-05:00",
+ "published_at": "2026-12-03T21:08:15-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 4,
-   "filings": 3955,
-   "holds": 1283,
+   "errors": 11,
+   "filings": 4034,
+   "holds": 1259,
    "last_http_status": 0,
-   "leads_checked": 9,
-   "match_s": 7,
-   "needing_search": 5298,
+   "leads_checked": 3,
+   "match_s": 2,
+   "needing_search": 5305,
    "provider": "courtlistener",
-   "pull_age_h": 1.61,
-   "pull_attempts": 1,
-   "pull_fail": "network",
-   "pull_ok": false,
+   "pull_age_h": 0.0,
+   "pull_attempts": 0,
+   "pull_fail": "",
+   "pull_ok": true,
    "readable": true,
-   "reason": "pull_failed",
-   "requests_used": 115,
-   "searched_this_run": 9,
+   "reason": "network",
+   "requests_used": 51,
+   "searched_this_run": 3,
    "starved_runs": 0,
    "truncated": 0
   },
@@ -153,7 +147,7 @@
    "spent": 2.4375
   },
   "readiness": {
-   "at": "2026-12-02T21:13:36-05:00",
+   "at": "2026-12-03T21:08:15-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -172,8 +166,8 @@
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": false,
-   "pct": 41,
+   "on_ac": true,
+   "pct": 79,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
