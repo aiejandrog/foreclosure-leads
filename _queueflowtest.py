@@ -48,6 +48,7 @@ def run(name, js):
 
 SYNC = call_mode.extract_sync_js(TPL)
 STUBS = r"""
+var _wpWorkRelease = function(){}, vmClose = function(){};
 var store = {}, saves = 0, renders = 0, fails = [];
 var localStorage = {getItem:function(k){return k in store ? store[k] : null;}, setItem:function(k,v){store[k]=String(v);}, removeItem:function(k){delete store[k];}};
 var notes = {};
@@ -127,6 +128,7 @@ run('_histWhy requires key, freshness, no failures and enough devices', HW)
 
 # ---- finding 2: one-off open then Next, whole flow ---------------------------------------------
 FLOW = r"""
+var _wpWorkRelease = function(){}, vmClose = function(){}, _MOVE = 0;
 var QVIEW = 'untouched', lane = 'all', i = 0, cur = null, SCREEN = 'lead', _QVBACK = null, _NAVB = [], _NAVF = [], LKFROM = null;
 var fails = [], renders = 0, shown = [];
 function check(c, m){ if(!c){ console.log('ASSERT_FAIL ' + m); fails.push(m); } }

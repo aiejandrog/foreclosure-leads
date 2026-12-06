@@ -92,8 +92,9 @@ with sync_playwright() as p:
       return o; }""", lk)
     b.close()
 
-rec('order: sale in 3 days, sale in 10 days, new filing, sale in 40 days',
-    out['order'] == [SOON3['case'], SOON10['case'], NEWLP['case'], LATER['case']], out['order'])
+# 2026-11-29 audit (_lkGroup 1.5): a sale 15-45 days out is the prime window and now sits above new filings.
+rec('order: sale in 3 days, sale in 10 days, sale in 40 days, new filing',
+    out['order'] == [SOON3['case'], SOON10['case'], LATER['case'], NEWLP['case']], out['order'])
 rec('the "Sale in 14 days" button counts 2', out['btnText'] == 'Sale in 14 days 2', out['btnText'])
 rec('the top card says "sale soon"', out['chip'], out)
 rec('the button shows only the two sales this fortnight', out['filtered'] == [SOON3['case'], SOON10['case']], out['filtered'])

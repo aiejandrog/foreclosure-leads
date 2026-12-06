@@ -7513,6 +7513,16 @@ function lkAsDial(r, num){
    its typed number becomes a dial row. A live claim (_clmOwner) still keeps two people off one lead,
    and every touch syncs, so the cooldowns hold across both phones. Everything else stays split. */
 function _lkSeatOk(r){ return _seatMine(r) || isEquity(r); }
+/* THE DIAL ROW A FIND-A-NUMBER LEAD BECOMES (2026-12-06). promoteLookups stamped a Has equity lead from
+   the other seat's half onto this phone's seat; lkSave and the Whitepages capture did not, so the row
+   they pushed kept the other seat's number. It opened only while the 90-minute _wpWork hold lasted (and
+   a relative-only capture never takes that hold, so it did not open at all: the card left the list and
+   the number sat on a row nobody here could reach). One builder for all three. */
+function _lkDialRow(r, num){
+  var row = lkAsDial(r, num);
+  if(r && !_seatMine(r) && isEquity(r)){ var _ms = _seat(); if(_ms) row.sb = _ms.i; }
+  return row;
+}
 function _lkOk(r){
   if(!r || !r.lk || LKDONE[r.c] || !_lkSeatOk(r) || _clmOwner(r.c)) return false;
   return !hardSuppressed(lkAsDial(r, ''));
@@ -7579,9 +7589,8 @@ function promoteLookups(){
     var num = _lkDigits((notes[r.c] || {}).phone);
     if(!num) return;
     if(ROWS.some(function(x){ return x.c === r.c; })){ LKDONE[r.c] = 1; return; }
-    var row = lkAsDial(r, num);
     /* a Has equity lead from the other seat's half joins THIS phone's dial queue (see _lkSeatOk) */
-    if(!_seatMine(r) && isEquity(r)){ var _ms = _seat(); if(_ms) row.sb = _ms.i; }
+    var row = _lkDialRow(r, num);
     if(hardSuppressed(row)) return;
     if(wpmNums(r.c).indexOf(num) >= 0) row.ps = ['wpm'];
     ROWS.push(row); LKDONE[r.c] = 1; n++;
@@ -7804,7 +7813,7 @@ function lkSave(c, raw, viaClip){
   var num = _ph[0] || (/^[\d\s().+\-]*$/.test(String(raw || '')) ? _lkDigits(raw) : '');
   if(!num){ toast('Type a 10-digit number', {bad:true}); return; }
   if(dncElsewhere(num)){ toast('Not saved: that number is on the do-not-call list', {bad:true}); return; }
-  var row = lkAsDial(r, num), why = hardSuppressed(row);
+  var row = _lkDialRow(r, num), why = hardSuppressed(row);
   if(why){ toast('Not saved: ' + why, {bad:true}); return; }
   var n = notes[c] || (notes[c] = {});
   n.phone = num;
@@ -8137,7 +8146,13 @@ function dncElsewhere(num){
     return String((x||[])[0]||'').replace(/\D/g,'').slice(-10) === num; }); });
 }
 function pasteCheck(r, raw){
-  var num = _lkDigits(raw);
+  /* A COPIED BLOCK, NOT JUST DIGITS (2026-12-06). "Name, Age 54 / number Mobile / Miami FL ZIP" has
+     more than ten digits, so _lkDigits refused it on the card's box with "Paste a 10-digit US number"
+     while Find a number's box (_lkPhones, 2026-11-18) read it. One number in the text is that number;
+     text that is nothing but a number keeps the old digits reading; two or more says so. */
+  var _s = String(raw == null ? '' : raw), _ph = _lkPhones(_s);
+  var num = _ph.length === 1 ? _ph[0] : (/^[\d\s().+\-]*$/.test(_s) ? _lkDigits(_s) : '');
+  if(!num && _ph.length > 1) return {why:_ph.length + ' numbers in what you pasted. Paste one number at a time.'};
   if(!num) return {why:'Paste a 10-digit US number'};
   if((r.dn||[]).some(function(x){ return String((x||[])[0]||'').replace(/\D/g,'').slice(-10) === num; }))
     return {num:num, why:'That number is on the do-not-call list for this lead. It cannot be dialed from here.'};
@@ -8229,6 +8244,12 @@ function _wpCaptureItems(r, raw){
   var s=String(raw||''); if(!r || !s || typeof wpParse!=='function') return null;
   var a=[]; try{ a=wpParse(s, r.o || r.on || ownerLabel(r), r.c) || []; }catch(e){ return null; }
   var page=/owners?\s*(?:&|and)\s*residents?|cell\s+phone|landline|email\s+address|relatives|associates/i.test(s);
+  /* ONE NUMBER IS A PASTE, NOT A PAGE (2026-12-06). "Name / number / Landline" copied off one
+     person matched the page test on the word Landline, so Paste & call saved it as a capture: when the
+     name was not the owner's it went in as Not sure (notes.wpr, call only) and n.phone stayed empty, so
+     the card opened on a number its dial button would not ring. A single number with no email, not
+     under a relatives heading, takes the Paste & call path again: owner number, name kept. */
+  if(a.length === 1 && a[0] && a[0].t === 'p' && a[0].k !== 'r') return null;
   /* A full copied page still counts when Whitepages supplied an email but its name line did not
      survive select-all. Keep that address in the capture instead of falling back to phone-only. */
   return page && a.some(function(x){ return x && (x.nm || x.t === 'e'); }) ? a : null;
@@ -8277,7 +8298,7 @@ function _wpcRow(c){
   var r = (ROWS || []).filter(function(x){ return x.c === c; })[0];
   if(r) return r;
   var lr = (COV || []).filter(function(x){ return x.c === c && x.lk; })[0];
-  return lr ? lkAsDial(lr, '') : null;
+  return lr ? _lkDialRow(lr, '') : null;
 }
 function wpcBtn(c){
   return '<button type="button" class="ghost wpcopen" data-c="' + esc(c) + '" style="margin-top:8px;width:100%">'
@@ -8380,7 +8401,9 @@ function wpcSave(c){
     n.touches.push({d:today(), ts:nowTS(), tsu:Date.now(), ch:'lookup',
                     out:'Whitepages capture: ' + res.p + ' owner number(s), ' + res.e + ' owner email(s), ' + res.rel + ' relative/not-sure', by:caller()});
     if(!ROWS.some(function(x){ return x.c === c; }) && res.anyPhone) ROWS.push(r);
-    if(!WPC || WPC.from !== 'card') LKDONE[c] = 1;
+    /* Off the list only when the lead now has a number to dial or an owner email to send. Relative or
+       Not sure emails alone send nothing (2026-12-06): the card stays, and the code below lands on it. */
+    if((!WPC || WPC.from !== 'card') && (res.anyPhone || res.e)) LKDONE[c] = 1;
     saveNotes(); try{ queueSync(); }catch(e){}
   }
   toast('Saved: ' + res.p + ' owner number' + (res.p === 1 ? '' : 's') + ', ' + res.e + ' owner email' + (res.e === 1 ? '' : 's')
@@ -9458,8 +9481,13 @@ function savedLookup(d){
       var ok = d.length >= 10 ? (num === d.slice(-10)) : (num.slice(-d.length) === d);
       if(!ok) return;
       var r = by[c] || {};
+      /* THE BUILD'S OWN HOLD ON A COVERAGE ROW (2026-12-06). screenLookup runs hardSuppressed on a probe
+         built from the hit, and the probe does not carry a coverage row's oo / client / saleBkAct, so a
+         number saved on an opted-out, client or stayed lead came back with Call back and Text. Same
+         words lookup_hold_fn bakes into the phone index for these. */
+      var _ch = r.oo ? 'on the do-not-contact list' : r.client ? 'CLIENT' : r.saleBkAct ? 'bankruptcy stay on the docket' : '';
       hits.push({num: num, owner: r.o || r.on || '', street: r.a || '', c: c,
-                 d: (typeof r.d === 'number' ? r.d : null), eq: null, fo: r.fo, ct: r.ct, h: '',
+                 d: (typeof r.d === 'number' ? r.d : null), eq: null, fo: r.fo, ct: r.ct, h: _ch,
                  pcs: r.pcs || null, saved: 1});
     });
   });
@@ -9768,7 +9796,7 @@ function fileLinks(r){
   if(r.mw){
     var mq = wpSearchAddr({a: r.mw});
     var mst = (String(r.mw).toUpperCase().match(/\b([A-Z]{2})\s+\d{5}(?:-?\d{4})?\s*$/) || [])[1];
-    var mfl = mst === 'FL' || /,\s*(FL|FLORIDA)[^,]*$/i.test(String(r.mw));   // a positive Florida match only
+    var mfl = mst === 'FL' || /,\s*(FL|FLORIDA)\b[^,]*$/i.test(String(r.mw));   // a positive Florida match only
     if(wpOk(mq) && mfl && mq !== wpQ)
       L.push(["Whitepages owner's mailing addr", 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(mq)]);
   }
@@ -12872,7 +12900,7 @@ function _flCaseKey(s){
 /* Lower case words between spaces. "44th" and "44" are the same street: the page shows ordinals
    ("NW 44th AVE") but he may type either, so the ordinal ending is dropped on both sides. */
 function _flWords(s){
-  return ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/(\d+)(st|nd|rd|th)/g, '$1').trim() + ' ';
+  return ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(\d+)(st|nd|rd|th)\b/g, '$1').trim() + ' ';
 }
 var _FLCT = {MI:'Miami-Dade', BR:'Broward', PA:'Palm Beach'};
 function _flIndex(){

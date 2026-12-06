@@ -41,6 +41,7 @@ FNS = ('var OUTREACH_CH = {call:1, text:1, email:1, letter:1, door:1};\n'
        + ''.join(grab_fn(n) for n in ('lastCall', '_inbound', 'lastOutreach', '_replyOpen', '_contactTier',
                                       '_histWhy', '_viewOf', 'viewEmptyHtml', 'histBanner', '_qvShown', 'viewBar')))
 HARNESS = r"""
+var _wpWorkRelease = function(){}, vmClose = function(){};
 var store = {};
 var localStorage = {getItem:function(k){return k in store ? store[k] : null;}, setItem:function(k,v){store[k]=String(v);}};
 var _NOTESBAD = false, QVIEW = 'untouched', _CBDUE = Object.create(null);
@@ -153,8 +154,10 @@ rec('Q10 a position saved without a view (the old mixed queue) is never restored
 allk = SRC[SRC.find("{k:'all',"):SRC.find("hide0:false}\n];", SRC.find("{k:'all',"))]
 rec('the all-lanes entry has no channel, so no email-lane exemption', "ch:'" not in allk, allk)
 rec('a lead opened on purpose is a one-off: the first move off it restores the view',
-    all(('function %s(){\n  _qvRestore();' % f) in SRC or ('function %s(workedC, nextC){\n  var _wl = lane, _rest = _qvRestore();' % f) in SRC
-        for f in ('advance', 'navBack', 'navNext')) and '_QVBACK = {v:_qvWas' in SRC)
+    all(('function %s(){\n  _qvRestore();' % f) in SRC for f in ('navBack', 'navNext'))
+    # advance() first releases the Whitepages work hold (2026-11-30), then restores the view
+    and 'var _wl = lane, _rest = _qvRestore();' in SRC[SRC.find('function advance(workedC, nextC){'):][:400]
+    and '_QVBACK = {v:_qvWas' in SRC)
 rec('supReason/suppressed/hardSuppressed do not read the view',
     not any(t in SRC[SRC.find('function supReason('):SRC.find('function suppressed(')] for t in ('QVIEW', '_viewOf', 'HISTCOV')))
 
