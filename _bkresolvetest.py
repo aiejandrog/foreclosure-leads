@@ -158,7 +158,7 @@ check('non-FL court + mailing address = property clears by domicile',
       pairs.get(('2099-000009-CA-01', '5:26-bk-00009'), {}).get('evidence') == 'mail=property')
 check('non-FL pair beside a human-cleared FL pair clears too',
       ('2099-000010-CA-01', '6:26-bk-00011') in pairs)
-check('filed before the roll window stays held', not any(k[0] == '2099-000006-CA-01' for k in pairs))
+check('roll window is OFF by default: an early filing on a homestead owner clears (BK_ROLL_WINDOW=1 restores the hold)', any(k[0] == '2099-000006-CA-01' for k in pairs))
 check('joint owners stay held', not any(k[0] == '2099-000007-CA-01' for k in pairs))
 check('Florida mail elsewhere (not the property) stays held', not any(k[0] == '2099-000008-CA-01' for k in pairs))
 check('Florida-court plausible never clears by domicile', not any(k[0] in ('2099-000002-CA-01', '2099-000003-CA-01',
@@ -167,8 +167,9 @@ after = codes()
 check('domicile-cleared Miami lead is released', after['2099-000001-CA-01'] == 'clear', after)
 check('lead with human + auto clears on every case is released', after['2099-000010-CA-01'] == 'clear', after)
 check('held leads unchanged offline', all(after[k] == 'stay_unverified' for k in
-      ('2099-000002-CA-01', '2099-000003-CA-01', '2099-000004-CA-01', '2099-000006-CA-01',
+      ('2099-000002-CA-01', '2099-000003-CA-01', '2099-000004-CA-01',
        '2099-000007-CA-01', '2099-000008-CA-01')), after)
+check('early filing on a homesteaded single owner is released (roll window off)', after['2099-000006-CA-01'] == 'clear', after)
 check('human override file untouched (bytes)', hashlib.sha256(human_path.read_bytes()).hexdigest() == human_sha)
 check('human-only load excludes auto clears',
       '2099-000001-CA-01' not in BL.load_overrides(include_auto=False))
@@ -194,7 +195,7 @@ check('Florida exact match never touched', data['2099-000005-CA-01']['cases'][0]
       and after['2099-000005-CA-01'] == 'stay_active'
       and not any(k[0] == '2099-000005-CA-01' for k in pairs))
 check('no request for the exact Florida case', not any('26-10005' in c for c in calls), calls)
-check('counts add up', res['upgraded'] == 1 and res['addr_clear'] == 1 and res['domicile'] == 3, res)
+check('counts add up', res['upgraded'] == 1 and res['addr_clear'] == 1 and res['domicile'] == 4, res)    # 4 with the roll window off (was 3)
 debtor_db = pathlib.Path(BL.debtor_addr_path()).read_text(encoding='utf-8')
 check('debtor cache keeps no street or SSN line', 'PINE RD' not in debtor_db and 'SSN' not in debtor_db)
 check('human override file still untouched', hashlib.sha256(human_path.read_bytes()).hexdigest() == human_sha)
@@ -232,7 +233,7 @@ def nightly_transport(url, headers):
 
 BL.run_nightly(here=str(root), transport=nightly_transport, clock=BL.Clock(now=NOW + 300, sleeper=lambda s: None))
 st = json.loads(pathlib.Path(BL.status_path()).read_text(encoding='utf-8'))
-check('nightly status carries resolver counts', st.get('resolve_domicile') == 2 and 'resolve_held' in st, st)
+check('nightly status carries resolver counts', st.get('resolve_domicile') == 3 and 'resolve_held' in st, st)
 auto = json.loads(pathlib.Path(BL.auto_overrides_path()).read_text(encoding='utf-8'))
 check('nightly run rebuilt the auto file', ('2099-000009-CA-01', '5:26-bk-00009') in
       {(r['lead_id'], r['case_number']) for r in auto['clears']})

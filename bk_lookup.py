@@ -935,7 +935,10 @@ def narrow_page_cap(cap):
 
 
 def cl_clear_allowed(env=None):
-    """True only when the owner has decided a CourtListener clear may release a lead."""
+    """True only when the owner has decided a CourtListener clear may release a lead.
+    2026-12-06: Alejandro decided yes. It is switched on where the board is built (the user env var
+    and refresh-dealflow.bat set DEALFLOW_BK_ALLOW_CL_CLEAR=1); the code default stays off so a
+    stray process or a test without the switch keeps the stricter rule."""
     env = os.environ if env is None else env
     return str((env or {}).get(ENV_ALLOW_CL_CLEAR) or '').strip() == '1'
 
@@ -2796,7 +2799,10 @@ def _owner_known_block(ld, owners, case, start):
     filed = _day(case.get('filed'))
     if not filed:
         return 'no filing date'
-    if filed < start:
+    # ROLL WINDOW OFF BY DEFAULT (2026-12-06, Alejandro: "drop the timing guard"). The current roll's
+    # homestead / mail=property stands as the owner's residence for any filing date; BK_ROLL_WINDOW=1
+    # restores the "filed 91+ days after the roll's January 1" requirement.
+    if os.environ.get('BK_ROLL_WINDOW', '') == '1' and filed < start:
         return 'filed before the roll window'
     if ld.get('owner_mismatch'):
         return 'owner changed on the roll'
