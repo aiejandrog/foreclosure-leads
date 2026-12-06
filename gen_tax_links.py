@@ -20,12 +20,52 @@ HERE  = os.path.dirname(os.path.abspath(__file__))
 LEADS = os.path.join(HERE, 'broward_leads.json')
 OUT   = os.path.join(HERE, 'tax_links.json')
 
-# Public search-only Algolia credentials lifted from the site's own public config (they are
-# shipped to every visitor's browser — not secrets). Index: Broward property-tax accounts.
-APPID, KEY, IDX = '0LWZO52LS2', 'c0745578b56854a1b90ed57b63fbf0ba', 'fl-broward.property_tax'
-API  = f'https://{APPID}-dsn.algolia.net/1/indexes/*/queries'
-HDR  = {'x-algolia-application-id': APPID, 'x-algolia-api-key': KEY}
+# Public search-only Algolia credentials. They ship to every visitor's browser (not secrets), and
+# Grant Street ROTATES the key: the one hardcoded here until 2026-12 was deleted (HTTP 403 "Invalid
+# Application-ID or API key" on every query), so every new folio a night got no link. The payhub SPA
+# reads them at page load from this PUBLIC config endpoint (no Cloudflare in front of it, unlike the
+# portal page): payableSources[displayType=property-tax].searchApi.{prodAlgoliaAppId,
+# prodAlgoliaApiKey,prodIndex}. Read them the same way on every run; the constants below are only the
+# last-known fallback. The rotated key is referer-restricted ("Method not allowed with this referer"
+# without one), so every query sends the portal's own Referer.
+CONFIG = 'https://config.grantstreet.com/api/v1/payhub/data-pub/settings/broward/broward'
+SRC_KEY = '/payhub/data-pub/settings/broward/broward/payableSources/payableSources/value'
+PORTAL = 'https://county-taxes.net/broward/property-tax'
+APPID, KEY, IDX = '0LWZO52LS2', '298f67c997bc4bff5c560398528757c1', 'fl-broward.property_tax'
 BASE = 'https://county-taxes.net/broward/property-tax/'
+
+
+def _val(x):
+    return x.get('value') if isinstance(x, dict) and 'value' in x else x
+
+
+def public_algolia(get=None):
+    """(appid, key, index, source) for the Broward property-tax search, read from the site's public
+    config. source = 'config' when read live, 'fallback' when it could not be read or parsed."""
+    get = get or requests.get
+    try:
+        d = get(CONFIG, headers={'Referer': PORTAL, 'User-Agent': 'Mozilla/5.0'}, timeout=30).json()
+        for s in (_val(d.get(SRC_KEY)) or []):
+            s = _val(s) or {}
+            if _val(s.get('displayType')) != 'property-tax':
+                continue
+            sa = _val(s.get('searchApi')) or {}
+            app, key, idx = (str(_val(sa.get(k)) or '').strip()
+                             for k in ('prodAlgoliaAppId', 'prodAlgoliaApiKey', 'prodIndex'))
+            if _val(sa.get('enableAlgolia')) is not False and app and key:
+                return app, key, idx or IDX, 'config'
+    except Exception:
+        pass
+    return APPID, KEY, IDX, 'fallback'
+
+
+def _api(app):
+    return f'https://{app}-dsn.algolia.net/1/indexes/*/queries'
+
+
+def _hdr(app, key):
+    return {'x-algolia-application-id': app, 'x-algolia-api-key': key,
+            'Referer': PORTAL, 'Origin': 'https://county-taxes.net'}
 
 
 def _folio_of(r):
@@ -72,14 +112,17 @@ def main(args=None):
         json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
         return 0
 
+    app, key, idx, src = public_algolia()
+    print(f'Algolia search key: read from {src} (app {app}, index {idx})')   # never print the key
+    api, hdr = _api(app), _hdr(app, key)
     ok = fail = api_fail = 0
     for i in range(0, len(todo), 20):            # Algolia multi-query: 20 folios per POST
         chunk = todo[i:i + 20]
-        body = {'requests': [{'indexName': IDX,
+        body = {'requests': [{'indexName': idx,
                               'params': 'query=%s&hitsPerPage=2&clickAnalytics=false' % f}
                              for _, f in chunk]}
         try:
-            r = requests.post(API, headers=HDR, json=body, timeout=30)
+            r = requests.post(api, headers=hdr, json=body, timeout=30)
             data = r.json()
             results = data.get('results') or [] if isinstance(data, dict) else []
         except Exception as e:
