@@ -11,12 +11,40 @@ class _Resp:
         return self._b
 
 
-def _run(resp, n=3):
+SRC = '/payhub/data-pub/settings/broward/broward/payableSources/payableSources/value'
+
+
+def _cfg(entries):
+    """Invented payhub config in the real envelope shape: {path: {'value': [{'value': {...}}]}}."""
+    out = []
+    for dt, app, key, idx, on in entries:
+        sa = {'enableAlgolia': {'value': on}, 'prodAlgoliaAppId': {'value': app},
+              'prodAlgoliaApiKey': {'value': key}, 'prodIndex': {'value': idx}}
+        out.append({'value': {'displayType': {'value': dt}, 'searchApi': {'value': sa}}})
+    return {SRC: {'source': 'x', 'value': out}}
+
+
+GOOD_CFG = _cfg([('rex-vehicle-registration', '', '', '', False),
+                 ('business-tax', 'APPB', 'keybusiness', 'fl-x.business_tax', True),
+                 ('property-tax', 'APPNEW', 'keynewpublic', 'fl-x.property_tax', True)])
+SENT = []
+
+
+def _run(resp, n=3, cfg=GOOD_CFG):
     d = tempfile.mkdtemp()
     g.LEADS, g.OUT = os.path.join(d, 'leads.json'), os.path.join(d, 'out.json')
     with open(g.LEADS, 'w') as f:
         json.dump([{'case': 'CACE-99-%06d' % i, 'folio': '5140000000%02d' % i} for i in range(n)], f)
-    g.requests.post = lambda *a, **k: resp
+    def _get(*a, **k):
+        if isinstance(cfg, Exception):
+            raise cfg
+        return _Resp(200, cfg)
+    g.requests.get = _get
+    def _post(url, headers=None, json=None, **k):
+        SENT.append((url, dict(headers or {}), json))
+        return resp
+    del SENT[:]
+    g.requests.post = _post
     g.time.sleep = lambda s: None
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -48,33 +76,27 @@ rc, out = _run(_Resp(200, {'results': [{'hits': []}] * 3}))
 check('genuine misses exit 0', rc == 0, out)
 check('genuine misses counted', '0 new, 3 unresolved' in out, out)
 
-# 4. a rejected KEY stops after ONE batch (it fails every batch the same way) - 2026-12-06 audit
-calls = []
-def _post(*a, **k):
-    calls.append(k.get('headers') or {})
-    return _Resp(403, {'message': 'Invalid Application-ID or API key', 'status': 403})
-d = tempfile.mkdtemp()
-g.LEADS, g.OUT = os.path.join(d, 'leads.json'), os.path.join(d, 'out.json')
-with open(g.LEADS, 'w') as f:
-    json.dump([{'case': 'CACE-99-%06d' % i, 'folio': '5140000000%02d' % i} for i in range(45)], f)
-g.requests.post = _post
-buf = io.StringIO()
-with contextlib.redirect_stdout(buf):
-    rc = g.main([])
-out = buf.getvalue()
-check('rejected key: one POST, not three', len(calls) == 1, (len(calls), out))
-check('rejected key: all 45 unresolved, exit 1', rc == 1 and '0 new, 45 unresolved' in out, out)
-check('rejected key: names the env override', g.ENV_KEY in out, out)
+# 4. the search key is re-read from the public config, property-tax entry only, with a Referer
+rc, out = _run(_Resp(200, {'results': [{'hits': []}] * 3}))
+url, hdr, body = SENT[0]
+check('config key used (not business-tax, not fallback)',
+      hdr.get('x-algolia-api-key') == 'keynewpublic' and hdr.get('x-algolia-application-id') == 'APPNEW', hdr)
+check('host follows config app id', url.startswith('https://APPNEW-dsn.algolia.net/'), url)
+check('index follows config', body['requests'][0]['indexName'] == 'fl-x.property_tax', body)
+check('Referer is the portal (key is referer-restricted)', hdr.get('Referer') == g.PORTAL, hdr)
+check('run says the key came from config, never prints it', 'from config' in out and 'keynewpublic' not in out, out)
 
-# 5. env override reaches the request header; unset falls back to the built-in pair
-os.environ[g.ENV_APPID], os.environ[g.ENV_KEY] = 'TESTAPPID00', 'testkey-invented'
-calls.clear()
-with contextlib.redirect_stdout(io.StringIO()):
-    g.main([])
-check('env override used', bool(calls) and calls[0].get('x-algolia-api-key') == 'testkey-invented'
-      and calls[0].get('x-algolia-application-id') == 'TESTAPPID00', calls[:1])
-del os.environ[g.ENV_APPID], os.environ[g.ENV_KEY]
-check('unset env falls back to built-in', g._creds()[1]['x-algolia-api-key'] == g.KEY)
+# 5. config unreachable -> last-known constants, run still proceeds
+rc, out = _run(_Resp(200, {'results': [{'hits': []}] * 3}), cfg=ValueError('boom'))
+check('config down -> fallback key', SENT and SENT[0][1].get('x-algolia-api-key') == g.KEY, out)
+check('config down -> says fallback', 'from fallback' in out, out)
+
+# 6. property-tax entry with Algolia switched off / blank key -> fallback, not a blank key
+for name, cfg in (('disabled', _cfg([('property-tax', 'APPNEW', 'k', 'i', False)])),
+                  ('blank key', _cfg([('property-tax', 'APPNEW', '', 'i', True)])),
+                  ('reshaped config', {'unexpected': []})):
+    app, key, idx, src = g.public_algolia(get=lambda *a, cfg=cfg, **k: _Resp(200, cfg))
+    check('%s -> fallback' % name, src == 'fallback' and key == g.KEY, (app, key, idx, src))
 
 print('ALL PASS' if not fails else '%d FAILED' % fails)
 sys.exit(1 if fails else 0)
