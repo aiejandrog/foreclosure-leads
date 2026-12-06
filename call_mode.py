@@ -1942,9 +1942,10 @@ def _call_equity_parts(d):
       - judgment not posted (`ju`): qualify() writes 0 there, which read as a KNOWN 0% and sorted
         above genuinely unknown leads. The debt is unknown, so the equity is unknown: None.
       - otherwise (basis_of - debt) / basis_of, and never higher than the scraped figure.
-    One difference from the gate: a chain read at orconf 'low' (a common-name match the lien
-    engines themselves say to verify) is left out here. The gate may still hold on it, which is the
-    safe side; ranking a lead down on a mortgage that may be someone else's is not.
+    A chain read at orconf 'low' (a common-name match the lien engines themselves say to verify)
+    is left out here unless equity_state priced it, by diligence_flags.chain_untrusted: the SAME
+    test the UNDERWATER gate uses since 2026-12-06, so the gate can no longer hold a lead as
+    underwater on a mortgage this figure leaves out (68 LP leads were dropped that way).
     known_debt_of takes the smallest defensible chain read (max, not sum), so this can still sit
     above the board's _netEqOf when a lead carries several liens; it is never above `eq`."""
     if d.get('ju') or d.get('judgment_unknown'):
@@ -1965,7 +1966,7 @@ def _call_equity_parts(d):
     # as confirmed-zero instead of unknown. Same rule as the unposted judgment above: unknown, not zero.
     if not (basis and basis > 0):
         return None, 0
-    low = str(d.get('orconf') or '').strip().lower() == 'low'
+    low = _DF.chain_untrusted(d)         # the same test the UNDERWATER gate uses (2026-12-06)
     owed = sum(p['usd'] for p in parts if p.get('kind') == 'judgment')
     chain = 0 if low else sum(p['usd'] for p in parts if p.get('kind') != 'judgment')
     debt = owed + chain
@@ -2069,6 +2070,42 @@ def _eqc_slim(c):
 def _call_equity(d):
     """Equity % for the dial queue, or None when it is not known. See _call_equity_parts."""
     return _call_equity_parts(d)[0]
+
+
+def _floor_equity(d):
+    """Equity % the -25 FLOOR reads (2026-12-06 audit), or None = the floor does not apply.
+
+    The floor read _call_equity: debt against the raw county value. The UNDERWATER gate
+    (diligence_flags) measures a county-roll basis against value / COUNTY_ROLL_LAG, because the roll
+    lags the market and a first-mortgage judgment at the assessed value is normal. 35 of 55 floor
+    drops were not underwater by the gate's own test. Same basis as the gate now: a confident ARV
+    as it is, a county value divided by the lag.
+    RECORDED DEBT ONLY. A lis pendens row whose debt is loan_balance's amortized ESTIMATE
+    (debtEst / eqest, 43 of the LP floor drops) or BatchData's estimated balance carries no recorded
+    figure the floor may act on: no floor. A judgment or a recorded chain amount always counts.
+    An untrusted chain (diligence_flags.chain_untrusted) is left out, as in _call_equity_parts."""
+    if not isinstance(d, dict) or d.get('ju') or d.get('judgment_unknown'):
+        return None
+    try:
+        import diligence_flags as _DF
+        basis = float(_DF.basis_of(d) or 0)
+        src = _DF.basis_src_of(d)
+        parts = _DF.known_debt_of(d)['parts']
+        lag = float(_DF.COUNTY_ROLL_LAG)
+    except Exception:
+        return None
+    if not basis > 0:
+        return None
+    low = _DF.chain_untrusted(d)         # the same test the UNDERWATER gate uses (2026-12-06)
+    judg = [p for p in parts if p.get('kind') == 'judgment' and (p.get('usd') or 0) > 0]
+    if not judg and (d.get('eqest') or d.get('debtEst')):
+        return None                      # the only debt on this row is an amortization estimate
+    rec = judg + [p for p in parts if p.get('kind') == 'principal' and not low and (p.get('usd') or 0) > 0]
+    if not rec:
+        return None
+    debt = sum(float(p['usd']) for p in rec)
+    bar = basis if src == 'arv' else basis / lag
+    return round((bar - debt) / bar * 100.0, 1)
 
 
 # HOW FAR OUT A DATED SALE MAY BE AND STILL REACH THE DIAL QUEUE (2026-10-15, Alejandro: "anything
@@ -2468,6 +2505,7 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
     # phone. (The test that "proved" it passed on a hand-fabricated note. Test the data the app
     # actually produces, not the mechanism you imagined.) Groups only, so the common singleton adds
     # zero bytes; ships INSIDE the encrypted payload because case lists are outreach intelligence.
+    _lk_addr = {}                  # case -> street of each Find a number row made here (household seating)
     _groups = {}
     for d in slim:
         k = d.get('pkey')
@@ -2543,7 +2581,7 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         # ($698k judgment / $409k value, sale next day) — a lead no outcome could have salvaged.
         # KNOWN is the load-bearing word: eq=None means NOT CHECKED and always ships (the not-
         # checked-is-not-zero rule). -25 keeps thin-but-arguable deals; override via env.
-        _eqf = _call_equity(d)
+        _eqf = _floor_equity(d)          # gate's basis, recorded debt only (see _floor_equity)
         if _eqf is not None and _eqf <= float(os.environ.get('CALLMODE_EQ_FLOOR', '-25')):
             continue
         phones, phdnc = (d.get('phones') or []), (d.get('phdnc') or [])
@@ -2637,13 +2675,15 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         # phone entirely, not even Find a number. They now go to Find a number, where he looks the
         # owner up on Whitepages; never a dial row, because value and equity are unverifiable until
         # the parcel is linked (the number he finds is typed in, and the card says what is unverified).
-        if re.search(r'parcel not linked', str(d.get('warn') or ''), re.I):
-            if n_dnc == 0 and lookup is not None:     # a do-not-call number is never marked for lookup
-                need_lookup = True
-            else:
-                continue
+        # 2026-12-06 audit: a parcel-not-linked row carrying ANY do-not-call number was dropped from both
+        # lists, even with 1-9 clean numbers beside it (21 auction leads), and one with clean numbers
+        # and no DNC went to Find a number without them (8 rows, the numbers retyped by hand). Now it is
+        # treated like any row: the clean numbers dial (value and equity stay unverified on the card,
+        # eq None = not checked), no clean number and no DNC -> Find a number (need_lookup above),
+        # DNC numbers only -> dropped by the line above. A DNC number is never dialable either way.
         if need_lookup:
             # Every gate above passed; only the number is missing. Not a dial row (no `p`).
+            _lk_addr[case] = _addr_show((d.get('addr') or '').strip())
             _lk_rp = bool(replied) and (case in replied or any(
                 c in replied for c in (_groups.get(d.get('pkey') or '') or ())))
             lookup.append({'c': case, 'sb': 0 if _lk_rp else _seat_bucket(case), 'rp': 1 if _lk_rp else None, 'pk': d.get('pkey') or ('C' + case),
@@ -3022,7 +3062,19 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         if _replied and any(str(c) in _replied for c in [r.get('c')] + list(r.get('pcs') or [])):
             r['rp'] = 1
             _pin.add(str(r.get('c')))
-    _seat_by_household(out, pin=_pin)
+    # FIND A NUMBER ROWS JOIN THE HOUSEHOLD SEATING (2026-12-06 audit: 26 households split across the
+    # two phones). A lookup row took the bucket of its own case number; dial rows were regrouped by
+    # person key, street line + ZIP and phone. The lookup rows made here now enter the same grouping
+    # (person key and street line; they have no phone), and take the group's bucket.
+    _lk_new = [x for x in (lookup if lookup is not None else ()) if x.get('c') in _lk_addr]
+    if _lk_new:
+        _prox = [{'c': x['c'], 'pk': x.get('pk'), 'a': _lk_addr[x['c']], 'z': x.get('z'), 'sb': x.get('sb')}
+                 for x in _lk_new]
+        _seat_by_household(out + _prox, pin=_pin | {str(x['c']) for x in _lk_new if x.get('rp')})
+        for x, _px in zip(_lk_new, _prox):
+            x['sb'] = _px['sb']
+    else:
+        _seat_by_household(out, pin=_pin)
     _household_links(slim, out)
     # HIGHEST-CONVERTING FIRST (2026-08-19, his words: "I don't want clients whose auction date is
     # today or two-three days out. I need the highest converting leads.") The old key was
@@ -3555,6 +3607,57 @@ def mark_lookup(cov, lookup, crew_sb=None):
                 r[k] = x[k]
         n += 1
     return n
+
+
+def bk_review_rows(slim, cov=None):
+    """Leads held as a POSSIBLE bankruptcy (open plausible CourtListener match, stay gate code
+    stay_unverified) for the "Bankruptcy check" list, one row per lead:
+        {c, on, o, a, ct, k: [{n: case number, ct: court, f: filed, u: CourtListener link, w: why held}]}
+
+    These ride INSIDE the encrypted payload only (key `bk`) and never become dial rows or Find a number
+    rows: call_rows already drops every federally held lead, and nothing here touches `rows`/`lookup`.
+    The list is bk_review.open_plausible's (the same test bk_review.csv and --from-notes use), so the
+    page can only offer pairs the engine will accept. Opted-out, dead and CLIENT leads are left off.
+    Any failure reading the cache ships no list (the holds themselves are unaffected)."""
+    try:
+        import bk_lookup as bk
+        import bk_review as br
+        import stay_gate
+        data, exists = bk._load(bk.cache_path())
+        if not (exists and isinstance(data, dict)):
+            return []
+        overrides = bk.load_overrides()
+        why = br.held_reasons()
+    except Exception:
+        return []
+    skip = {r.get('c') for r in (cov or ()) if r.get('oo') or r.get('client')}
+    out, seen = [], set()
+    for d in slim:
+        case = (d.get('case') or '').strip()
+        if not case or case in seen or case in skip or d.get('client'):
+            continue
+        seen.add(case)
+        try:
+            key = stay_gate.pacer_key(case)
+            cases = br.open_plausible(key, data.get(key), overrides) if key else []
+        except Exception:
+            cases = []
+        if not cases:
+            continue
+        ks = []
+        for c in cases[:6]:
+            no = str(c.get('no') or '')[:40]
+            ks.append({k: v for k, v in {
+                'n': no, 'ct': str(c.get('court') or '')[:12], 'f': str(c.get('filed') or '')[:10],
+                'u': br.search_link(no), 'w': why.get((key, bk.case_no_key(no))) or None,
+            }.items() if v})
+        _on = _greet_name(d)
+        _o = (d.get('owners') or d.get('oname') or '').strip()
+        row = {'c': case, 'on': _on, 'o': (_o if _o != _on else None),
+               'a': _addr_show((d.get('addr') or '').strip()) or None,
+               'ct': (str(d.get('county') or 'MIAMI-DADE').strip().upper()[:2] or None), 'k': ks}
+        out.append({k: v for k, v in row.items() if v not in (None, '', [])})
+    return out
 
 
 def _identity_opted_fn(slim, optouts):
@@ -4307,8 +4410,13 @@ def make_callmode(slim, codes, encrypt, built, board_sig, optouts=None, deads=No
             'lanes on the phone would under-count the book: %s%s\n'
             '  A new gate in call_rows drops leads; coverage_rows has to pick them up.'
             % (len(_lost), ', '.join(_lost[:8]), ' ...' if len(_lost) > 8 else ''))
+    # "Bankruptcy check" list (possible-bankruptcy holds a person clears or confirms). Payload only.
+    _bk = bk_review_rows(slim, _cov)
     _plain = json.dumps({'r': rows, 'b': _cov, 'x': phone_index(slim, lookup_hold_fn(slim, optouts, deads)),
-                         's': _sealed_identity(), 'n': sorted(dnc_numbers(slim))})
+                         's': _sealed_identity(), 'n': sorted(dnc_numbers(slim)), 'bk': _bk})
+    if _bk:
+        print('call mode: %d lead(s) held as possible bankruptcy (%d case(s)) on the page under '
+              '"Bankruptcy check"' % (len(_bk), sum(len(r.get('k') or []) for r in _bk)))
     # SAY THE PAYLOAD SIZE OUT LOUD, every build. This page exists to open on cell data at a door
     # (~100 KB was the founding budget) and coverage roughly doubles it. A number in the log is what
     # makes the next person's addition to these rows a decision rather than an accident.
@@ -5225,6 +5333,7 @@ __FUNNELJS__
    numbers and NO email addresses, only counts, so nothing here can be dialled or written to by
    accident — see the docstring on the Python side for why that is structural and not a flag. */
 var COV = [], BLANE = null;      /* BLANE: null = the dial queue; a FUNNEL key = the board-lane view */
+var BKR = [], BKSKIP = {};       /* Bankruptcy check rows (payload `bk`) and this session's skips */
 
 /* THE ADAPTER, and the ONLY thing standing between the two row shapes. It maps FIELDS. It decides
    nothing: which lane a lead is in is _funnelStage's answer, on the board and here, from the same
@@ -5403,11 +5512,12 @@ async function boot(){
      can resolve numbers that are NOT among the dialable rows (67% of them). Accept BOTH shapes —
      an older decrypted copy can still be sitting in this device's cache. */
   var take=function(p){ if(!p) return null;
-    if(Array.isArray(p)){ ROWS=_dropExpired(p); PHIDX=null; COV=[]; return ROWS; }
+    if(Array.isArray(p)){ ROWS=_dropExpired(p); PHIDX=null; COV=[]; BKR=[]; return ROWS; }
     /* `b` is the coverage set (2026-09-17). Absent on an older decrypted copy sitting in this
        device's cache, in which case the board lanes count only the dial queue and say so, rather
        than quietly reporting a book two thirds the size of the one on the laptop. */
     ROWS=p.r||[]; PHIDX=p.x||null; COV=p.b||[]; ROWS=_dropExpired(ROWS);
+    BKR=Array.isArray(p.bk)?p.bk:[];   /* possible-bankruptcy holds for the Bankruptcy check list */
     DNCALL=Array.isArray(p.n)?p.n:[];   /* every number do-not-call on ANY lead, dial row or not */
     try{ _applySealedSender(p.s); }catch(e){}   /* identity is sealed in the payload, never in the page */
     return ROWS; };
@@ -7273,6 +7383,9 @@ function head(){
     : '';
   var _lkN = lkRows().length;
   var _lkBtn = (_lkN || lkSkippedRows().length || lkVacantRows().length) ? '<button data-lk="1" class="' + (BLANE === '__lk' ? 'on' : '') + '">&#128269; Find a number &middot; ' + _lkN + '</button>' : '';
+  /* Bankruptcy check: shown while any lead still has an undecided case; the badge is that lead count */
+  var _bkN = bkrRows().length;
+  if(_bkN || BLANE === '__bk') _lkBtn += '<button data-bkr="1" class="' + (BLANE === '__bk' ? 'on' : '') + '">&#9878; Bankruptcy check &middot; ' + _bkN + '</button>';
   /* THE CLOCK SITS ON TOP (2026-11-19). It was the last thing in viewBar(), under the lane and view
      buttons, which put Pause / +30 min / End work about 415-490px down the first screen. The script
      bar is fixed to the bottom, so on a short screen (375x553, an iPhone SE with Safari's bars up) it
@@ -7463,6 +7576,78 @@ function propertyLabel(r){
 function ownerLabel(r){
   return r.o || r.on || 'Owner name unresolved — check the case record';
 }
+/* ══════════════ BANKRUPTCY CHECK (2026-12-06, Alejandro) ══════════════
+   Leads held as a POSSIBLE bankruptcy: a federal bankruptcy case under the owner's name with nothing
+   on it that ties it to this owner (no address, no county). Nobody calls them until a person
+   compares the filing with the owner. Each open case gets two taps:
+     Not them  -> the engine adds that case to bk_overrides.json for this lead (a person's decision).
+                  When the last case of a lead is cleared, the next build releases it to the normal
+                  gates.
+     It's them -> the engine turns the match exact: a hard hold that never comes back here. Permanent.
+   The tap is saved on the lead note (notes[c].bkrev[case] = {d, ts, tsu, by}) and goes to the send
+   bridge with every other note (saveNotes + queueSync). bk_review.py --from-notes applies it in the
+   nightly bankruptcy run. Nothing on this page clears a hold by itself. Skip only moves a case to the
+   end of the list on this phone, for this session. */
+function bkrDec(c, no){
+  var b = (notes[c] || {}).bkrev, x = b && b[no];
+  return x && (x.d === 'is' || x.d === 'not') ? x.d : '';
+}
+function bkrOpen(r){ return (r.k || []).filter(function(k){ return !bkrDec(r.c, k.n); }); }
+function bkrRows(){ return (BKR || []).filter(function(r){ return bkrOpen(r).length > 0; }); }
+function bkrSave(c, no, d){
+  if(d !== 'is' && d !== 'not') return;
+  var r = (BKR || []).filter(function(x){ return x.c === c; })[0];
+  if(!r || !(r.k || []).some(function(k){ return k.n === no; })) return;
+  var n = notes[c] = notes[c] || {};
+  n.bkrev = n.bkrev || {};
+  if(n.bkrev[no] && n.bkrev[no].d === 'is') return;          /* It's them is permanent */
+  n.bkrev[no] = {d:d, ts:nowTS(), tsu:Date.now(), by:caller()};
+  delete BKSKIP[c + '|' + no];
+  saveNotes(); try{ queueSync(); }catch(e){}
+  toast(d === 'is' ? 'Saved: it is them. This lead stays held for bankruptcy.'
+                   : (bkrOpen(r).length ? 'Saved: not them. This lead has another case to check.'
+                                        : 'Saved: not them. The lead is released on the next build if nothing else holds it.'));
+  render();
+}
+function bkrSkip(c, no){ BKSKIP[c + '|' + no] = Date.now(); render(); }
+function bkrList(){
+  var rows = bkrRows().map(function(r, ix){
+    var open = bkrOpen(r), sk = open.every(function(k){ return BKSKIP[r.c + '|' + k.n]; });
+    return {r:r, open:open, ix:ix, sk:sk};
+  }).sort(function(a, b){ return (a.sk ? 1 : 0) - (b.sk ? 1 : 0) || a.ix - b.ix; });
+  var nCases = rows.reduce(function(t, x){ return t + x.open.length; }, 0);
+  var head_ = '<div class="card"><b>&#9878; Bankruptcy check &middot; ' + rows.length + '</b>'
+            + '<div class="sub">These owners share a name with someone in a federal bankruptcy case, and nothing on '
+            + 'the case ties it to this owner yet. They are held: nobody calls them until a person decides.</div>'
+            + '<div class="sub">Open the case on CourtListener and compare the debtor with the owner and the property. '
+            + '<b>Not them</b> clears that case for this lead. <b>It\'s them</b> keeps the lead held for good. '
+            + 'Both are saved and applied in the nightly run; a cleared lead comes back on the next build.</div>'
+            + '<div class="sub">' + nCases + ' open case' + (nCases === 1 ? '' : 's') + ' to check.</div></div>';
+  if(!rows.length) return head() + head_ + '<div class="card">Nothing to check right now.</div><div class="sheetpad"></div>';
+  var body = rows.map(function(x){
+    var r = x.r;
+    return '<div class="card"' + (x.sk ? ' style="opacity:.6"' : '') + '><b>' + esc(ownerLabel(r)) + '</b>'
+         + (r.ct ? ' <span class="chip">' + esc(r.ct) + '</span>' : '')
+         + '<div class="sub">' + esc(propertyLabel(r)) + '</div>'
+         + x.open.map(function(k){
+             var key = r.c + '|' + k.n;
+             return '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2a3f6b">'
+               + '<div><b>' + esc(k.n) + '</b>' + (k.ct ? ' &middot; ' + esc(k.ct) : '') + (k.f ? ' &middot; filed ' + esc(k.f) : '')
+               + (BKSKIP[key] ? ' <span class="chip">skipped</span>' : '') + '</div>'
+               + '<div class="sub">Why it is held: ' + esc(k.w || 'same name as the owner, no address or county on the case') + '</div>'
+               + (k.u ? '<div class="flinks" style="margin-top:6px"><a href="' + esc(k.u) + '" target="_blank" rel="noopener">CourtListener search</a></div>' : '')
+               + '<div style="display:flex;gap:6px;margin-top:8px">'
+               + '<button class="bkdec" data-c="' + esc(r.c) + '" data-n="' + esc(k.n) + '" data-d="not" '
+               + 'style="flex:1;min-width:0;min-height:44px;background:#132244;border:1px solid #2a3f6b;color:var(--ink);border-radius:10px">Not them</button>'
+               + '<button class="bkdec" data-c="' + esc(r.c) + '" data-n="' + esc(k.n) + '" data-d="is" '
+               + 'style="flex:1;min-width:0;min-height:44px;background:#132244;border:1px solid var(--gold);color:var(--gold);border-radius:10px">It\'s them</button>'
+               + '<button class="bkskip" data-c="' + esc(r.c) + '" data-n="' + esc(k.n) + '" '
+               + 'style="flex:0 0 auto;min-height:44px;padding:0 12px;background:#132244;border:1px solid #2a3f6b;color:var(--ink);border-radius:10px">Skip</button></div></div>';
+           }).join('')
+         + '</div>';
+  }).join('');
+  return head() + head_ + body + '<div class="sheetpad"></div>';
+}
 /* ══════════════ FIND A NUMBER (2026-10-22, Alejandro) ══════════════
    "all leads even ones with no phone numbers scraped throw them in ... call mode because then i
    can use whitepage to verify the number". The build marks lk on the coverage row of every lead
@@ -7513,6 +7698,16 @@ function lkAsDial(r, num){
    its typed number becomes a dial row. A live claim (_clmOwner) still keeps two people off one lead,
    and every touch syncs, so the cooldowns hold across both phones. Everything else stays split. */
 function _lkSeatOk(r){ return _seatMine(r) || isEquity(r); }
+/* THE DIAL ROW A FIND-A-NUMBER LEAD BECOMES (2026-12-06). promoteLookups stamped a Has equity lead from
+   the other seat's half onto this phone's seat; lkSave and the Whitepages capture did not, so the row
+   they pushed kept the other seat's number. It opened only while the 90-minute _wpWork hold lasted (and
+   a relative-only capture never takes that hold, so it did not open at all: the card left the list and
+   the number sat on a row nobody here could reach). One builder for all three. */
+function _lkDialRow(r, num){
+  var row = lkAsDial(r, num);
+  if(r && !_seatMine(r) && isEquity(r)){ var _ms = _seat(); if(_ms) row.sb = _ms.i; }
+  return row;
+}
 function _lkOk(r){
   if(!r || !r.lk || LKDONE[r.c] || !_lkSeatOk(r) || _clmOwner(r.c)) return false;
   return !hardSuppressed(lkAsDial(r, ''));
@@ -7579,9 +7774,8 @@ function promoteLookups(){
     var num = _lkDigits((notes[r.c] || {}).phone);
     if(!num) return;
     if(ROWS.some(function(x){ return x.c === r.c; })){ LKDONE[r.c] = 1; return; }
-    var row = lkAsDial(r, num);
     /* a Has equity lead from the other seat's half joins THIS phone's dial queue (see _lkSeatOk) */
-    if(!_seatMine(r) && isEquity(r)){ var _ms = _seat(); if(_ms) row.sb = _ms.i; }
+    var row = _lkDialRow(r, num);
     if(hardSuppressed(row)) return;
     if(wpmNums(r.c).indexOf(num) >= 0) row.ps = ['wpm'];
     ROWS.push(row); LKDONE[r.c] = 1; n++;
@@ -7804,7 +7998,7 @@ function lkSave(c, raw, viaClip){
   var num = _ph[0] || (/^[\d\s().+\-]*$/.test(String(raw || '')) ? _lkDigits(raw) : '');
   if(!num){ toast('Type a 10-digit number', {bad:true}); return; }
   if(dncElsewhere(num)){ toast('Not saved: that number is on the do-not-call list', {bad:true}); return; }
-  var row = lkAsDial(r, num), why = hardSuppressed(row);
+  var row = _lkDialRow(r, num), why = hardSuppressed(row);
   if(why){ toast('Not saved: ' + why, {bad:true}); return; }
   var n = notes[c] || (notes[c] = {});
   n.phone = num;
@@ -8137,7 +8331,13 @@ function dncElsewhere(num){
     return String((x||[])[0]||'').replace(/\D/g,'').slice(-10) === num; }); });
 }
 function pasteCheck(r, raw){
-  var num = _lkDigits(raw);
+  /* A COPIED BLOCK, NOT JUST DIGITS (2026-12-06). "Name, Age 54 / number Mobile / Miami FL ZIP" has
+     more than ten digits, so _lkDigits refused it on the card's box with "Paste a 10-digit US number"
+     while Find a number's box (_lkPhones, 2026-11-18) read it. One number in the text is that number;
+     text that is nothing but a number keeps the old digits reading; two or more says so. */
+  var _s = String(raw == null ? '' : raw), _ph = _lkPhones(_s);
+  var num = _ph.length === 1 ? _ph[0] : (/^[\d\s().+\-]*$/.test(_s) ? _lkDigits(_s) : '');
+  if(!num && _ph.length > 1) return {why:_ph.length + ' numbers in what you pasted. Paste one number at a time.'};
   if(!num) return {why:'Paste a 10-digit US number'};
   if((r.dn||[]).some(function(x){ return String((x||[])[0]||'').replace(/\D/g,'').slice(-10) === num; }))
     return {num:num, why:'That number is on the do-not-call list for this lead. It cannot be dialed from here.'};
@@ -8229,6 +8429,12 @@ function _wpCaptureItems(r, raw){
   var s=String(raw||''); if(!r || !s || typeof wpParse!=='function') return null;
   var a=[]; try{ a=wpParse(s, r.o || r.on || ownerLabel(r), r.c) || []; }catch(e){ return null; }
   var page=/owners?\s*(?:&|and)\s*residents?|cell\s+phone|landline|email\s+address|relatives|associates/i.test(s);
+  /* ONE NUMBER IS A PASTE, NOT A PAGE (2026-12-06). "Name / number / Landline" copied off one
+     person matched the page test on the word Landline, so Paste & call saved it as a capture: when the
+     name was not the owner's it went in as Not sure (notes.wpr, call only) and n.phone stayed empty, so
+     the card opened on a number its dial button would not ring. A single number with no email, not
+     under a relatives heading, takes the Paste & call path again: owner number, name kept. */
+  if(a.length === 1 && a[0] && a[0].t === 'p' && a[0].k !== 'r') return null;
   /* A full copied page still counts when Whitepages supplied an email but its name line did not
      survive select-all. Keep that address in the capture instead of falling back to phone-only. */
   return page && a.some(function(x){ return x && (x.nm || x.t === 'e'); }) ? a : null;
@@ -8277,7 +8483,7 @@ function _wpcRow(c){
   var r = (ROWS || []).filter(function(x){ return x.c === c; })[0];
   if(r) return r;
   var lr = (COV || []).filter(function(x){ return x.c === c && x.lk; })[0];
-  return lr ? lkAsDial(lr, '') : null;
+  return lr ? _lkDialRow(lr, '') : null;
 }
 function wpcBtn(c){
   return '<button type="button" class="ghost wpcopen" data-c="' + esc(c) + '" style="margin-top:8px;width:100%">'
@@ -8380,7 +8586,9 @@ function wpcSave(c){
     n.touches.push({d:today(), ts:nowTS(), tsu:Date.now(), ch:'lookup',
                     out:'Whitepages capture: ' + res.p + ' owner number(s), ' + res.e + ' owner email(s), ' + res.rel + ' relative/not-sure', by:caller()});
     if(!ROWS.some(function(x){ return x.c === c; }) && res.anyPhone) ROWS.push(r);
-    if(!WPC || WPC.from !== 'card') LKDONE[c] = 1;
+    /* Off the list only when the lead now has a number to dial or an owner email to send. Relative or
+       Not sure emails alone send nothing (2026-12-06): the card stays, and the code below lands on it. */
+    if((!WPC || WPC.from !== 'card') && (res.anyPhone || res.e)) LKDONE[c] = 1;
     saveNotes(); try{ queueSync(); }catch(e){}
   }
   toast('Saved: ' + res.p + ' owner number' + (res.p === 1 ? '' : 's') + ', ' + res.e + ' owner email' + (res.e === 1 ? '' : 's')
@@ -8932,6 +9140,7 @@ function pasteSave(r, raw){
 }
 function boardList(){
   if(BLANE === '__lk') return lookupList();
+  if(BLANE === '__bk') return bkrList();
   var k = BLANE, F = FUNNEL[k] || {t:k, ic:'', d:''}, rows = funnelRows(k);
   var head_ = '<div class="card"><b>' + F.ic + ' ' + esc(F.t) + ' &middot; ' + rows.length + '</b>'
             + '<div class="sub">' + esc(F.d) + '</div></div>';
@@ -9458,8 +9667,13 @@ function savedLookup(d){
       var ok = d.length >= 10 ? (num === d.slice(-10)) : (num.slice(-d.length) === d);
       if(!ok) return;
       var r = by[c] || {};
+      /* THE BUILD'S OWN HOLD ON A COVERAGE ROW (2026-12-06). screenLookup runs hardSuppressed on a probe
+         built from the hit, and the probe does not carry a coverage row's oo / client / saleBkAct, so a
+         number saved on an opted-out, client or stayed lead came back with Call back and Text. Same
+         words lookup_hold_fn bakes into the phone index for these. */
+      var _ch = r.oo ? 'on the do-not-contact list' : r.client ? 'CLIENT' : r.saleBkAct ? 'bankruptcy stay on the docket' : '';
       hits.push({num: num, owner: r.o || r.on || '', street: r.a || '', c: c,
-                 d: (typeof r.d === 'number' ? r.d : null), eq: null, fo: r.fo, ct: r.ct, h: '',
+                 d: (typeof r.d === 'number' ? r.d : null), eq: null, fo: r.fo, ct: r.ct, h: _ch,
                  pcs: r.pcs || null, saved: 1});
     });
   });
@@ -9768,7 +9982,7 @@ function fileLinks(r){
   if(r.mw){
     var mq = wpSearchAddr({a: r.mw});
     var mst = (String(r.mw).toUpperCase().match(/\b([A-Z]{2})\s+\d{5}(?:-?\d{4})?\s*$/) || [])[1];
-    var mfl = mst === 'FL' || /,\s*(FL|FLORIDA)[^,]*$/i.test(String(r.mw));   // a positive Florida match only
+    var mfl = mst === 'FL' || /,\s*(FL|FLORIDA)\b[^,]*$/i.test(String(r.mw));   // a positive Florida match only
     if(wpOk(mq) && mfl && mq !== wpQ)
       L.push(["Whitepages owner's mailing addr", 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(mq)]);
   }
@@ -12702,6 +12916,15 @@ function wire(){
     b.onclick=function(){ if(BLANE === '__lk'){ _lkSaveState(); BLANE = null; i=0; render(); _lkSaveState(); return; }
       BLANE = '__lk'; i=0; render(); _lkScroll(true); };
   });
+  Array.prototype.forEach.call(document.querySelectorAll('.lane button[data-bkr]'), function(b){
+    b.onclick=function(){ BLANE = (BLANE === '__bk') ? null : '__bk'; i=0; render(); try{ window.scrollTo(0, 0); }catch(e){} };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('button.bkdec'), function(b){
+    b.onclick = function(ev){ ev.stopPropagation(); bkrSave(b.getAttribute('data-c'), b.getAttribute('data-n'), b.getAttribute('data-d')); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('button.bkskip'), function(b){
+    b.onclick = function(ev){ ev.stopPropagation(); bkrSkip(b.getAttribute('data-c'), b.getAttribute('data-n')); };
+  });
   Array.prototype.forEach.call(document.querySelectorAll('button.lkf'), function(b){
     b.onclick=function(){ var v = b.getAttribute('data-eq'); LKEQ = v === '1'; LKSALE = v === '2'; LK30 = v === '3'; LKSKIPPED = false; LKVACANT = false; LKSHOW = 200; render(); _lkSaveState(); };
   });
@@ -12872,7 +13095,7 @@ function _flCaseKey(s){
 /* Lower case words between spaces. "44th" and "44" are the same street: the page shows ordinals
    ("NW 44th AVE") but he may type either, so the ordinal ending is dropped on both sides. */
 function _flWords(s){
-  return ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/(\d+)(st|nd|rd|th)/g, '$1').trim() + ' ';
+  return ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(\d+)(st|nd|rd|th)\b/g, '$1').trim() + ' ';
 }
 var _FLCT = {MI:'Miami-Dade', BR:'Broward', PA:'Palm Beach'};
 function _flIndex(){

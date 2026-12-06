@@ -93,6 +93,17 @@ def _full_addr(a):
     return ', '.join(x for x in (street, city, 'FL ' + zc if zc else 'FL') if x)
 
 
+def usable_case(case):
+    """True when `case` can key a lead: at least five digits (2026-12-06).
+
+    The Broward grid hands back placeholders ('NOT SHOWN', '-NOT SHOWN', 'OTHER', 'UNKNOWN') and a
+    Miami-Dade row with no number became 'LP-<OWNER>'. None of those can key a docket, a stay or the
+    federal bankruptcy check -- bk_lookup does not treat a number with fewer than five digits as a
+    key, so a Broward placeholder row skipped the hold every other Broward lead waits on, and two of
+    them were dial rows on the 12-06 build. Palm Beach already drops its case-less rows (pb_case)."""
+    return len(re.sub(r'\D', '', str(case or ''))) >= 5
+
+
 def build():
     if not os.path.exists(IN):
         print('no lis_pendens.json — run lis_pendens.py first'); return []
@@ -115,6 +126,7 @@ def build():
     nmailtrace = 0
     npromoted = 0
     npbnocase = 0
+    nnocase = 0
     out, seen = [], set()
     for lp in feed:
         case = str(lp.get('case') or '').strip()
@@ -130,6 +142,9 @@ def build():
             if not case:
                 npbnocase += 1
                 continue
+        if not usable_case(case):
+            nnocase += 1
+            continue
         key = case or (owner + lp.get('date', ''))
         if key in seen:
             continue
@@ -340,6 +355,10 @@ def build():
     print(f'DONE: {len(out)} LP leads -> lp_leads.json (st=LP -> board play LP-EARLY)')
     if npbnocase:
         print(f'  palm beach: {npbnocase} row(s) with no CA/CC case number in the legal text, left off')
+    # printed zero included, like the anchor line: "0 left off" and "the check stopped running"
+    # are different facts
+    print(f'  case number: {nnocase} row(s) with no usable case number (placeholder or blank), left off '
+          f'-- no docket, stay or bankruptcy check can key them')
     if addrs:
         print(f'  addresses: {nhigh} filled (high confidence, skiptrace-ready) · '
               f'{nadv} advisory only (needs human) · {nmismatch} owner-of-record changed since filing')

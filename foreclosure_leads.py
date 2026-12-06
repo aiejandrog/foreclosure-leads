@@ -1828,6 +1828,13 @@ def _person_keys(rows):
       * shared primary EMAIL — strong on its own. Mirrors the `byEmail` grouping the worker queue
         already uses to consolidate portfolio email, so there is one grouping idiom, not two.
       * shared 10-digit PHONE **and** a shared name token of >= 3 chars.
+      * same PARCEL (folio) **and** a shared name token of >= 3 chars (2026-12-06). Two cases on one
+        parcel against the same owner are one household: an association's lis pendens beside the
+        bank's, or a refiled case. Without this edge only rows that already carry a phone or an
+        email could ever link, so on the Find a number pool (no phone by definition) 65 parcels
+        shipped as two unrelated people: two contact budgets, an opt-out on one case that did not
+        close the other, and each seat able to look up the same house. A balloon (LLC note) row and
+        an unanchored row (its folio is one of several guesses) never contribute a folio edge.
     Name alone NEVER unions: "MARIA GARCIA" in Miami-Dade is a demographic, not a person.
 
     🔴 THE INSTITUTIONAL GUARD IS THE LOAD-BEARING PART. A lender's, law firm's, or HOA management
@@ -1868,13 +1875,16 @@ def _person_keys(rows):
         if ra != rb:
             parent[ra] = rb
 
-    by_email, by_phone, tok_of = {}, {}, {}
+    by_email, by_phone, by_folio, tok_of = {}, {}, {}, {}
     for r in rows:
         c = r.get('case') or ''
         if not c:
             continue
         parent.setdefault(c, c)
         tok_of[c] = _toks(r.get('owners'))
+        _fo = re.sub(r'[^0-9A-Za-z]', '', str(r.get('folio') or '')).upper()
+        if len(_fo) >= 8 and r.get('st') != 'BAL' and not r.get('unanchored'):
+            by_folio.setdefault(_fo, set()).add(c)
         for e in (r.get('emails') or []):
             e = str(e or '').strip().lower()
             if e:
@@ -1892,7 +1902,7 @@ def _person_keys(rows):
             continue
         for c in cs[1:]:
             union(cs[0], c)
-    for cs in by_phone.values():
+    for cs in list(by_phone.values()) + list(by_folio.values()):
         cs = sorted(cs)
         if len(cs) > _MAX_SHARED:
             skipped += 1

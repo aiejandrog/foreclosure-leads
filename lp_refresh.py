@@ -165,7 +165,9 @@ def main():
     # recorder sweep above is refused while the monthly paid cap is $0 and never covered a plaintiff off
     # its 59-name list. Exit 3 = the court did not answer; the chain continues on what it has.
     run('MIAMI-DADE CASE WALK (court lookup, free)', ['md_case_walk.py'], ok=(0, 3))
-    run('RESOLVE (lp_resolve)', ['lp_resolve.py'])
+    # --quiet (2026-12-06 audit): one line per LP record was ~2,354 lines a night for ~56 HTTP calls;
+    # the summary block (records / by confidence / by rung / needs a human) is still printed.
+    run('RESOLVE (lp_resolve)', ['lp_resolve.py', '--quiet'])
     run('RESOLVE PASS 2 (lp_resolve2)', ['lp_resolve2.py'])
     # Broward rows carry no legal description, so the MD ladder above skips them — the BCPA
     # name ladder is their only path to an address. Runs before lp_values on purpose: it writes

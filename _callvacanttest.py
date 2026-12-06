@@ -15,7 +15,7 @@ Pins:
   - both marks survive a reload (they live on the case note), and the view he was on comes back
   - a lead that is vacant is not also listed as skipped
   - the voicemail script button is on the card and the outcome screen
-  - the copied address spells a unit "# E19" (coach-side greeting is pinned in _coachgreettest)
+  - the copied address spells a unit "Apt E19" (was "# E19" until 2026-11-29) (coach-side greeting is pinned in _coachgreettest)
 """
 import datetime as dt
 import os
@@ -155,7 +155,7 @@ with sync_playwright() as p:
     b.close()
 
 rec('every card has a Vacant button and a Not on Whitepages button', a['btns'][0] == a['btns'][2] == a['btns'][1] and a['btns'][2] >= 4, a['btns'])
-rec('the copied address spells the unit with a #', a['copyStr'] == '9327 Wedgewood Dr # E10, Tamarac, FL 33321', a['copyStr'])
+rec('the copied address spells the unit with Apt (a bare # was misread, 2026-11-29)', a['copyStr'] == '9327 Wedgewood Dr Apt E10, Tamarac, FL 33321', a['copyStr'])
 rec('Vacant takes the lead off the calling list and the top-bar count drops by one',
     a['afterVac']['n'] == a['n0'] - 1 and not a['afterVac']['onList'] and a['afterVac']['top'] == a['top0'] - 1, (a['n0'], a['top0'], a['afterVac']))
 rec('...into the Vacant list, not the skipped list', a['afterVac']['vac'] == [C0] and a['afterVac']['skip'] == [], a['afterVac'])
@@ -170,7 +170,7 @@ rec('a skipped lead marked vacant is vacant only', a['both']['skip'] == [] and a
 rec('the Vacant list shows both, with Copy all and no skip button', a['vacView']['cards'] == sorted([C0, C1]) and a['vacView']['on']
     and 'Copy all 2' in a['vacView']['copyBtn'] and a['vacView']['skipBtnOnCard'] == 0 and 'Not vacant' in a['vacView']['restoreText'], a['vacView'])
 rec('Copy all gives one search-bar address per line', (a['copied'] or '').split('\n') and len((a['copied'] or '').split('\n')) == 2
-    and all(' # E1' in x and x.endswith('FL 33321') for x in (a['copied'] or '').split('\n')), a['copied'])
+    and all(' Apt E1' in x and x.endswith('FL 33321') for x in (a['copied'] or '').split('\n')), a['copied'])
 rec('after a reload the marks are still there and he is back on the Vacant list',
     r['kept']['vac'] == sorted([C0, C1]) and r['kept']['n'] == a['n0'] - 2 and r['landed']['blane'] == '__lk' and r['landed']['vacant']
     and r['landed']['cards'] == sorted([C0, C1]), r)

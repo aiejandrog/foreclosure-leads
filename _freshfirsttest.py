@@ -51,7 +51,7 @@ def node(js):
 FNS = 'var OUTREACH_CH = {call:1, text:1, email:1, letter:1, door:1};\n' + ''.join(grab_fn(n) for n in (
     'lastCall', '_inbound', 'lastOutreach', '_filedMs', '_contactTier', 'workerQ', 'wqSet', 'mailHistCM',
     '_isReplied', '_wkTier', 'liveDays', '_eqSaleKey', '_lateSale', '_freshFirst', '_navPush', 'advance'))
-FNS = 'function isBalloon(r){ return r.st===\'BAL\'; }\nfunction _heldNow(){ return false; }\nvar _NAVB=[], _NAVF=[], lane=\'soon\', _WQSET=null, LKFROM=null;\nfunction _qvRestore(){}\n' + FNS
+FNS = 'var _wpWorkRelease = function(){}, vmClose = function(){};\n' + 'function isBalloon(r){ return r.st===\'BAL\'; }\nfunction _heldNow(){ return false; }\nvar _NAVB=[], _NAVF=[], lane=\'soon\', _WQSET=null, LKFROM=null;\nfunction _qvRestore(){}\n' + FNS
 rec('pool() orders through _freshFirst', 'var _ff = _freshFirst(keep, lane);' in SRC and 'return _ff;' in SRC)
 
 HARNESS = FNS + r"""

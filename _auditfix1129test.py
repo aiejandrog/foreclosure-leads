@@ -15,7 +15,7 @@ FAIL = []
 
 
 def check(name, cond, extra=''):
-    print(('  ok   ' if cond else '  FAIL ') + name + (('  | %s' % extra) if extra else '') if not cond else '  ok   ' + name)
+    print(('  ok   ' if cond else '  FAIL ') + name + (('  | %s' % (extra,)) if extra else '') if not cond else '  ok   ' + name)
     if not cond:
         FAIL.append(name)
 
@@ -52,14 +52,16 @@ got = {x['c'] for x in sink}
 dial = {r['c'] for r in rows}
 check('an ordinary no-number lead is still collected', NOPH['case'] in got, got)
 check('a parcel-not-linked lead with no number now reaches Find a number', UNL['case'] in got, got)
-check('a parcel-not-linked lead WITH a number reaches Find a number too (never a dial row)',
-      UNL_PH['case'] in got and UNL_PH['case'] not in dial, (got, dial))
+# 2026-12-06 audit (coordinator): a parcel-not-linked lead's clean numbers dial; it is not sent to
+# Find a number to have the same numbers typed back in. Value / equity stay unverified on the card.
+check('a parcel-not-linked lead WITH a clean number is a dial row on it (not Find a number)',
+      UNL_PH['case'] in dial and UNL_PH['case'] not in got, (got, dial))
 check('a parcel-not-linked lead whose number is do-not-call is still held back',
       UNL_DNC['case'] not in got and UNL_DNC['case'] not in dial, (got, dial))
 check('a timeshare is still not a lead', TS['case'] not in got and TS['case'] not in dial, (got, dial))
 rows0, _ = call_mode.call_rows([NOPH, UNL, UNL_PH, UNL_DNC, TS], None, None)
-check('without a lookup sink nothing new reaches the dial queue',
-      not ({UNL['case'], UNL_PH['case'], UNL_DNC['case'], TS['case']} & {r['c'] for r in rows0}))
+check('without a lookup sink only the clean-number row reaches the dial queue',
+      {UNL['case'], UNL_PH['case'], UNL_DNC['case'], TS['case']} & {r['c'] for r in rows0} == {UNL_PH['case']})
 
 # ---- rest of the 2026-11-29 audit ----
 check('a lead with no value has UNKNOWN equity, not a known 0%', call_mode._call_equity_parts({'eq': 0, 'value': 0}) == (None, 0))

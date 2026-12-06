@@ -185,8 +185,10 @@ for nm, ua, held, scen, want in (
         ('phone, bridge silent, bake fresh', 'Mozilla/5.0 (Android)', False, 'hang', True),
         ('phone, bridge ANSWERS no', 'Mozilla/5.0 (iPhone)', False, 'refused', False),
         ('phone, bridge answers garbage', 'Mozilla/5.0 (iPhone)', False, 'nojson', False),
-        ('laptop, bridge unreachable, bake fresh', 'Mozilla/5.0 (Windows NT 10.0)', False, 'reject', False),
-        ('laptop, bridge silent, bake fresh', 'Mozilla/5.0 (Windows NT 10.0)', False, 'hang', False)):
+        # e5687f6 (2026-11-17): an unreachable bridge falls back to the fresh bake on ANY device, laptop included
+        ('laptop, bridge unreachable, bake fresh', 'Mozilla/5.0 (Windows NT 10.0)', False, 'reject', True),
+        ('laptop, bridge unreachable, bake stale', 'Mozilla/5.0 (Windows NT 10.0)', True, 'reject', False),
+        ('laptop, bridge silent, bake fresh', 'Mozilla/5.0 (Windows NT 10.0)', False, 'hang', True)):
     js = (SCEN[scen] + PH(ua, held) + CMF + 'textPreflight("2099-000002-CA-01","3055550102",[]).then(function(v){console.log(JSON.stringify({ok:v.ok}));});')
     rec('Call Mode: ' + nm + ' -> ' + ('go' if want else 'opens nothing'), run_node(js)['ok'] is want)
 

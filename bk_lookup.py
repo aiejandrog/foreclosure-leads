@@ -45,7 +45,7 @@ MATCHING. Names are folded (case, accents, punctuation). Middle initials, Hispan
 surnames, LLC/TRUST owners, and joint owners are all read. An exact open-case match in
 flsb, flmb, or flnb is a hard hold. An exact name match in any other bankruptcy court,
 with no address or county evidence, is only `possible`. Any weaker plausible match is a
-hold whose reason is `possible bankruptcy: <case number>` and is never auto-cleared. A
+hold whose reason is `possible bankruptcy: <case number>` and is cleared only by a person or the evidence resolver below. A
 closed case is not a hold. A CourtListener clear does not release a Broward or Palm Beach
 lead unless DEALFLOW_BK_ALLOW_CL_CLEAR=1. The Miami docket date is cross-checked only while
 that stay is active, and only as one FLSB/FLMB page for that day. A miss does not add a
@@ -60,6 +60,14 @@ The lead cache and the status file carry case numbers and counts only.
     python bk_lookup.py                 # nightly pull + local match + new-lead searches
     python bk_lookup.py --status        # counts only
     python bk_lookup.py --case CACE-99-000123 [--case ...]
+    python bk_lookup.py --resolve-possible [--offline]   # evidence clears / upgrades of possible holds
+
+POSSIBLE-HOLD RESOLVER (2026-12-06). A plausible pair is cleared only on evidence: the domicile
+rule (non-Florida court, owner homesteaded on the Florida property or mailed there, one person,
+filed inside the roll window; 28 USC 1408) or a CourtListener debtor address that is neither the
+property nor the owner's mailing address. A debtor address at the property or mailing ZIP upgrades
+the pair to exact. Clears go to DEALFLOW_DIR/bk_overrides_auto.json (rebuilt every run), merged by
+load_overrides(); the human bk_overrides.json is never written. See resolve_possible().
 """
 import argparse
 import datetime as dt
@@ -137,6 +145,11 @@ WIN_DAY = 86400.0
 CACHE_NAME = 'bk_lead_cache.json'
 FILINGS_NAME = 'bk_filings.json'
 OVERRIDES_NAME = 'bk_overrides.json'
+AUTO_OVERRIDES_NAME = 'bk_overrides_auto.json'   # resolver clears, rebuilt every run; never hand-edited
+DEBTOR_ADDR_NAME = 'bk_debtor_addr.json'         # debtor city/state/ZIP per bankruptcy case (no street)
+REASON_DOMICILE = 'domicile'
+REASON_ADDR = 'debtor-address-elsewhere'
+AUTO_REASONS = (REASON_DOMICILE, REASON_ADDR)
 STATUS_NAME = 'bk_lookup_status.json'
 BUDGET_NAME = 'bk_budget.json'
 PULL_STATE_NAME = 'bk_pull_state.json'
@@ -627,6 +640,20 @@ def overrides_path():
     return _path(OVERRIDES_NAME, 'DEALFLOW_BK_OVERRIDES')
 
 
+def auto_overrides_path():
+    """Beside bk_overrides.json (a test that moves that file moves this one too)."""
+    if str(os.environ.get('DEALFLOW_BK_OVERRIDES_AUTO') or '').strip():
+        return _path(AUTO_OVERRIDES_NAME, 'DEALFLOW_BK_OVERRIDES_AUTO')
+    human = str(os.environ.get('DEALFLOW_BK_OVERRIDES') or '').strip()
+    if human and os.path.dirname(human):
+        return os.path.join(os.path.dirname(human), AUTO_OVERRIDES_NAME)
+    return os.path.join(state_dir(), AUTO_OVERRIDES_NAME)
+
+
+def debtor_addr_path():
+    return _path(DEBTOR_ADDR_NAME, 'DEALFLOW_BK_DEBTOR_ADDR')
+
+
 def status_path():
     return _path(STATUS_NAME, 'DEALFLOW_BK_STATUS')
 
@@ -661,34 +688,65 @@ def _dump(path, data):
     os.replace(tmp, path)
 
 
-def load_overrides():
-    """{lead_key: set(case_no_key)}. Accepts {lead: [cases]} or {clears: [{lead_id, case_number}]}."""
-    data, exists = _load(overrides_path())
-    out = {}
-    if not exists or not isinstance(data, dict):
-        return out
+class OverrideSet(set):
+    """Case numbers dropped for one lead. `auto` names the numbers only the evidence resolver
+    dropped (bk_overrides_auto.json). Those stop dropping a row once it is an exact match;
+    a number a person dropped in bk_overrides.json always drops."""
 
-    def add(lead, number):
-        import stay_gate
-        key = stay_gate.pacer_key(lead)
-        no = case_no_key(number)
-        if key and no:
-            out.setdefault(key, set()).add(no)
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.auto = set()
 
+
+def _override_rows(data):
+    """(lead, number) pairs from {lead: [cases]} or {clears: [{lead_id, case_number}]}."""
+    if not isinstance(data, dict):
+        return
     clears = data.get('clears')
     if isinstance(clears, list):
         for row in clears:
             if isinstance(row, dict):
-                add(row.get('lead_id') or row.get('lead') or row.get('case'),
-                    row.get('case_number') or row.get('case') or row.get('no'))
+                yield (row.get('lead_id') or row.get('lead') or row.get('case'),
+                       row.get('case_number') or row.get('case') or row.get('no'))
     for k, v in data.items():
         if k == 'clears' or str(k).startswith('_'):
             continue
         if isinstance(v, list):
             for n in v:
-                add(k, n)
+                yield k, n
         elif isinstance(v, str):
-            add(k, v)
+            yield k, v
+
+
+def load_overrides(include_auto=True):
+    """{lead_key: OverrideSet(case_no_key)}. The human file (bk_overrides.json) first, then the
+    resolver's bk_overrides_auto.json, which only adds numbers the human file does not name.
+    An unreadable auto file adds nothing (the holds stay)."""
+    out = {}
+
+    def add(lead, number, auto):
+        import stay_gate
+        key = stay_gate.pacer_key(lead)
+        no = case_no_key(number)
+        if not (key and no):
+            return
+        drop = out.setdefault(key, OverrideSet())
+        if no in drop:
+            return
+        drop.add(no)
+        if auto:
+            drop.auto.add(no)
+
+    data, exists = _load(overrides_path())
+    if exists and isinstance(data, dict):
+        for lead, number in _override_rows(data):
+            add(lead, number, False)
+    if include_auto:
+        data, exists = _load(auto_overrides_path())
+        if exists and isinstance(data, dict) and isinstance(data.get('clears'), list):
+            for row in data['clears']:
+                if isinstance(row, dict) and row.get('reason') in AUTO_REASONS:
+                    add(row.get('lead_id'), row.get('case_number'), True)
     return out
 
 
@@ -877,7 +935,10 @@ def narrow_page_cap(cap):
 
 
 def cl_clear_allowed(env=None):
-    """True only when the owner has decided a CourtListener clear may release a lead."""
+    """True only when the owner has decided a CourtListener clear may release a lead.
+    2026-12-06: Alejandro decided yes. It is switched on where the board is built (the user env var
+    and refresh-dealflow.bat set DEALFLOW_BK_ALLOW_CL_CLEAR=1); the code default stays off so a
+    stray process or a test without the switch keeps the stricter rule."""
     env = os.environ if env is None else env
     return str((env or {}).get(ENV_ALLOW_CL_CLEAR) or '').strip() == '1'
 
@@ -1250,7 +1311,14 @@ def apply_override(cases, lead_key, overrides):
     drop = overrides.get(lead_key) or set()
     if not drop:
         return list(cases or [])
-    return [c for c in (cases or []) if case_no_key(c.get('no')) not in drop]
+    auto = getattr(drop, 'auto', ())
+    out = []
+    for c in cases or []:
+        no = case_no_key(c.get('no'))
+        if no in drop and not (no in auto and c.get('match') == 'exact'):
+            continue
+        out.append(c)
+    return out
 
 
 def entry_opinion(key, ent, overrides, now):
@@ -1447,6 +1515,12 @@ def _cache_sig():
         base = (path, st.st_mtime_ns, st.st_size)
     except OSError:
         base = (path, None, None)
+    for extra_path in (overrides_path(), auto_overrides_path()):
+        try:
+            st = os.stat(extra_path)
+            base = base + (st.st_mtime_ns, st.st_size)
+        except OSError:
+            base = base + (None, None)
     extra = None
     if str(os.environ.get('DEALFLOW_CLERK_BK') or '').strip() == '1':
         try:
@@ -1816,6 +1890,21 @@ def _note_contact(ld, row):
     place = _place_token(row)
     if place and not ld.get('place'):
         ld['place'] = place
+    # Residence evidence for the possible-hold resolver. Kept in memory on the lead only.
+    for hk in ('hs', 'homestead'):
+        if row.get(hk) is True:
+            ld['hs'] = True
+        elif row.get(hk) is False:
+            ld['hs_no'] = True
+    if row.get('ownerMismatch'):
+        ld['owner_mismatch'] = True
+    for k, dest in (('addr', 'prop_addrs'), ('Address', 'prop_addrs'),
+                    ('mail', 'mail_addrs'), ('mailing_address', 'mail_addrs')):
+        a = _addr_text(row.get(k))
+        if a:
+            got = ld.setdefault(dest, [])
+            if a not in got and len(got) < 4:
+                got.append(a)
 
 
 def _place_token(row):
@@ -2230,7 +2319,9 @@ def write_status(**fields):
     allowed = ('pull_ok', 'pull_t', 'pull_ts', 'filings', 'leads_checked', 'holds', 'errors',
                'requests_used', 'requests_minute', 'requests_hour', 'requests_day', 'truncated',
                'provider', 'reason', 'needing_search', 'searched_this_run', 'match_s',
-               'requests_this_run', 'starved_runs', 'last_http_status', 'pull_attempts', 'pull_fail')
+               'requests_this_run', 'starved_runs', 'last_http_status', 'pull_attempts', 'pull_fail',
+               'resolve_domicile', 'resolve_addr_clear', 'resolve_upgraded', 'resolve_held',
+               'resolve_requests')
     for k, v in fields.items():
         if k not in allowed:
             continue
@@ -2558,6 +2649,425 @@ def pull_filings(provider, transport, budget, clock, deadline=None, max_wait=Non
     return kept, caught, n_rows[0]
 
 
+# --------------------------------------------------------------------------------------------------
+# possible-hold resolver (2026-12-06): clear or harden a `possible` (plausible) pair with evidence
+# --------------------------------------------------------------------------------------------------
+# A plausible match (a weaker name, or an exact name in a non-Florida court with no place on the hit)
+# holds a lead as stay_unverified and nothing used to clear it but a person. This resolves one
+# (lead, bankruptcy case) pair at a time, both directions, and only on evidence:
+#
+#   DOMICILE (no network). Bankruptcy venue is the district of the debtor's domicile/residence for
+#   the 180 days before filing, or the longer part of them (28 USC 1408). The county roll on the
+#   lead row says where the owner lived on January 1 of the roll year: a homestead exemption on the
+#   Florida property, or a tax mailing address that is the property itself. A case filed only in a
+#   NON-Florida bankruptcy court at least 91 days after that January 1 could only have been venued
+#   in Florida if it were this owner's, so the pair clears. A Florida mailing address that is not
+#   the property is NOT enough (it can be a relative, an agent or a box) and stays held. Joint or
+#   entity owners do not clear this way: the homestead may belong to an owner who is not the debtor.
+#   An earlier filing stays held: the roll does not say where the owner lived before that January.
+#
+#   DEBTOR ADDRESS (CourtListener, free). The docket's party record carries the debtor's address in
+#   party_types[].extra_info. A debtor whose name matches an owner and whose ZIP is the property's or
+#   the owner's mailing ZIP (or the same Florida city) upgrades the pair to an exact (active) hold.
+#   A debtor address in neither place clears the pair, but only when the owner's own residence is
+#   known from the roll, the owner is one person, and the filing is inside the same window. No party
+#   record (most RECAP bankruptcy dockets are RSS shells) leaves the pair held, unchanged.
+#
+# Clears go to DEALFLOW_DIR/bk_overrides_auto.json (rebuilt every run, a reason per pair) and are
+# merged by load_overrides(); bk_overrides.json (people) is never written here. An auto clear stops
+# applying the moment that case row becomes an exact match. Upgrades are written into the lead
+# cache row as match exact with up=debtor-address. Florida exact matches are never touched.
+DOCKETS_URL = 'https://www.courtlistener.com/api/rest/v4/dockets/'
+PARTIES_URL = 'https://www.courtlistener.com/api/rest/v4/parties/'
+ENV_RESOLVE_MAX_REQ = 'BK_RESOLVE_MAX_REQ'
+RESOLVE_NIGHTLY_REQ = 10          # the nightly run's share; the lead searches come first
+RESOLVE_CLI_REQ = 40              # python bk_lookup.py --resolve-possible
+DEBTOR_RECHECK_DAYS = 30.0        # a docket with no party record is asked again after this
+DEBTOR_OK_DAYS = 180.0
+VENUE_MAJORITY_DAYS = 91          # more than half of the 180-day venue window
+_ZIP5 = re.compile(r'\b(\d{5})(?:-\d{4})?\b')
+_STATE_ZIP = re.compile(r'\b([A-Z]{2})[\s,.-]+(\d{5})(?:-\d{4})?\b')
+_FL_WORD = re.compile(r'\b(FL|FLA|FLORIDA)\b')
+_CITY_LINE = re.compile(r"^\s*([A-Z][A-Z .'-]*?)\s*,\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?\s*$")
+
+
+def _addr_text(value):
+    """An address string, or '' for blanks and placeholders such as N/A or None."""
+    s = ' '.join(str(value or '').split())
+    return s if re.search(r'\d', s) else ''
+
+
+def addr_parts(value):
+    """(house_no, city, zip5) of '123 MAIN ST, CITY, FL 33101'. Pieces it cannot read stay ''."""
+    s = _addr_text(value).upper()
+    if not s:
+        return '', '', ''
+    m = re.match(r'(\d+)\b', s)
+    house = m.group(1) if m else ''
+    zips = _ZIP5.findall(s)
+    z = zips[-1] if zips else ''
+    city = ''
+    parts = [p.strip() for p in s.split(',')]
+    for p in reversed(parts[1:]):
+        t = ' '.join(re.sub(r'[^A-Z ]', ' ', _ZIP5.sub(' ', p)).split())
+        t = re.sub(r'\s*\b(FLORIDA|FLA|[A-Z]{2})$', '', t).strip()
+        if len(t) >= 3:
+            city = t
+            break
+    return house, city, z
+
+
+def is_fl_address(value):
+    s = _addr_text(value).upper()
+    if not s:
+        return False
+    tail = s.split(',')[-1] if ',' in s else s
+    if _FL_WORD.search(tail) or re.search(r'\b(FL|FLA|FLORIDA)[\s,.-]+\d{5}', s):
+        return True
+    other = [st for st, _z in _STATE_ZIP.findall(s) if st not in ('FL',)]
+    if other:
+        return False
+    z = _ZIP5.findall(s)
+    return bool(z) and z[-1][:2] in ('32', '33', '34')
+
+
+def same_address(a, b):
+    """Same house number and the same ZIP (or, when one has no ZIP, the same city)."""
+    ha, ca, za = addr_parts(a)
+    hb, cb, zb = addr_parts(b)
+    if not ha or ha != hb:
+        return False
+    if za and zb:
+        return za == zb
+    return bool(ca) and ca == cb
+
+
+def lead_residence(ld):
+    """Where the county roll says this owner lives. 'homestead' (exemption on the property),
+    'mail=property' (the tax mailing address is the property), 'fl-mail' (a Florida mailing
+    address elsewhere), 'mail' (a mailing address outside Florida), or ''."""
+    if ld.get('hs') and not ld.get('hs_no'):
+        return 'homestead'
+    mails = ld.get('mail_addrs') or []
+    props = ld.get('prop_addrs') or []
+    if any(same_address(m, p) for m in mails for p in props):
+        return 'mail=property'
+    if any(is_fl_address(m) for m in mails):
+        return 'fl-mail'
+    if mails:
+        return 'mail'
+    return ''
+
+
+def lead_places(ld):
+    """({zip5}, {city}) of the property and the owner's mailing address."""
+    zips, cities = set(), set()
+    for a in list(ld.get('prop_addrs') or []) + list(ld.get('mail_addrs') or []):
+        _h, c, z = addr_parts(a)
+        if z:
+            zips.add(z)
+        if c:
+            cities.add(c)
+    return zips, cities
+
+
+def distinct_people(owners):
+    """(people, entities). The same person read from two lead files is folded only on an exact
+    reading match, so two different people are never counted as one."""
+    people = []
+    ents = 0
+    for o in owners or []:
+        if o.get('kind') != 'person':
+            ents += 1
+            continue
+        if any(match_readings(o['readings'], p['readings']) == 'exact' for p in people):
+            continue
+        people.append(o)
+    return len(people), ents
+
+
+def residence_known_from(today=None):
+    """First filing date the roll's residence evidence covers. Before July the county rolls still
+    carry last year's values, so the roll year is last year."""
+    today = today or dt.date.today()
+    roll = today.year if today.month >= 7 else today.year - 1
+    return dt.date(roll, 1, 1) + dt.timedelta(days=VENUE_MAJORITY_DAYS)
+
+
+def _owner_known_block(ld, owners, case, start):
+    """'' when the owner side lets a pair clear, else why not (a counts label)."""
+    filed = _day(case.get('filed'))
+    if not filed:
+        return 'no filing date'
+    # ROLL WINDOW OFF BY DEFAULT (2026-12-06, Alejandro: "drop the timing guard"). The current roll's
+    # homestead / mail=property stands as the owner's residence for any filing date; BK_ROLL_WINDOW=1
+    # restores the "filed 91+ days after the roll's January 1" requirement.
+    if os.environ.get('BK_ROLL_WINDOW', '') == '1' and filed < start:
+        return 'filed before the roll window'
+    if ld.get('owner_mismatch'):
+        return 'owner changed on the roll'
+    people, ents = distinct_people(owners)
+    if ents or people != 1:
+        return 'joint or entity owner'
+    return ''
+
+
+def domicile_decision(ld, owners, case, start):
+    """(evidence, why_not). evidence is 'homestead' or 'mail=property' when the pair clears."""
+    court = str(case.get('court') or '').lower()
+    if not court or court in FL_BK_COURT_IDS:
+        return '', 'Florida court'
+    if not (case.get('open') and case.get('match') == 'plausible'):
+        return '', 'not a plausible open match'
+    res = lead_residence(ld)
+    if res not in ('homestead', 'mail=property'):
+        return '', {'fl-mail': 'Florida mail elsewhere only', 'mail': 'mail outside Florida',
+                    '': 'no residence evidence'}[res]
+    block = _owner_known_block(ld, owners, case, start)
+    if block:
+        return '', block
+    return res, ''
+
+
+def parse_debtor_address(text):
+    """(city, state, zip5) from a PACER party block ('street\\nCITY, ST 12345\\nCOUNTY-ST\\n...').
+    The street, the county and any SSN line are not returned."""
+    for line in str(text or '').upper().splitlines():
+        m = _CITY_LINE.match(line)
+        if m:
+            return ' '.join(m.group(1).split()), m.group(2), m.group(3)
+    m = _STATE_ZIP.search(str(text or '').upper())
+    if m:
+        return '', m.group(1), m.group(2)
+    return '', '', ''
+
+
+def address_decision(ld, owners, rec, case, start):
+    """'match' (upgrade), 'elsewhere' (clear) or None, from one debtor record."""
+    debtors = [d for d in (rec or {}).get('debtors') or []
+               if isinstance(d, dict) and match_owners(owners, [str(d.get('name') or '')])]
+    if not debtors:
+        return None
+    zips, cities = lead_places(ld)
+    for d in debtors:
+        z = str(d.get('zip') or '')
+        city = str(d.get('city') or '').upper()
+        if z and z in zips:
+            return 'match'
+        if city and city in cities and str(d.get('state') or 'FL').upper() == 'FL':
+            return 'match'
+    if not all(d.get('zip') or d.get('state') for d in debtors):
+        return None
+    if not zips or not lead_residence(ld):
+        return None
+    if _owner_known_block(ld, owners, case, start):
+        return None
+    return 'elsewhere'
+
+
+def load_debtor_db():
+    data, exists = _load(debtor_addr_path())
+    return data if exists and isinstance(data, dict) else {}
+
+
+def _debtor_fresh(rec, now):
+    if not isinstance(rec, dict):
+        return False
+    try:
+        age = (float(now) - float(rec.get('t') or 0)) / 86400.0
+    except (TypeError, ValueError):
+        return False
+    limit = DEBTOR_OK_DAYS if rec.get('status') == 'ok' else DEBTOR_RECHECK_DAYS
+    return -1 <= age <= limit
+
+
+def fetch_debtor_record(court, no, provider, transport, budget, clock, reserve=0, deadline=None):
+    """Two reads: the docket by court + number, then its parties. Debtors only, with the debtor's
+    city/state/ZIP. Raises the http_get errors."""
+    url = DOCKETS_URL + '?' + urllib.parse.urlencode({'court': court, 'docket_number': no})
+    _st, payload = http_get(url, provider, transport, budget, clock, reserve=reserve, deadline=deadline)
+    rows = [r for r in (payload or {}).get('results') or [] if isinstance(r, dict) and r.get('id')]
+    if not rows:
+        return {'status': 'no_docket', 'debtors': []}
+    if len(rows) > 1:
+        return {'status': 'ambiguous', 'debtors': []}
+    did = str(rows[0].get('id'))
+    url = PARTIES_URL + '?' + urllib.parse.urlencode({'docket': did})
+    _st, payload = http_get(url, provider, transport, budget, clock, reserve=reserve, deadline=deadline)
+    debtors = []
+    for p in (payload or {}).get('results') or []:
+        if not isinstance(p, dict):
+            continue
+        types = [t for t in p.get('party_types') or [] if isinstance(t, dict)
+                 and str(t.get('docket_id') or did) == did]
+        if not any('DEBTOR' in str(t.get('name') or '').upper() for t in types):
+            continue
+        blob = '\n'.join([str(p.get('extra_info') or '')] + [str(t.get('extra_info') or '') for t in types])
+        city, state, z = parse_debtor_address(blob)
+        debtors.append({'name': str(p.get('name') or '')[:120], 'city': city[:40], 'state': state,
+                        'zip': z})
+    return {'status': 'ok' if debtors else 'no_parties', 'debtors': debtors[:6]}
+
+
+def _resolve_max_requests(env, default):
+    raw = str((env or {}).get(ENV_RESOLVE_MAX_REQ) or '').strip()
+    try:
+        return max(0, int(raw)) if raw else default
+    except ValueError:
+        return default
+
+
+def _recompute_entry(ent):
+    """Verdict fields after a row changed. The search time `t` is not touched."""
+    cases = ent.get('cases') or []
+    verdict, why = verdict_of(cases, bool(ent.get('searched')), bool(ent.get('ok_check')),
+                              str(ent.get('err') or ''))
+    exact = [c for c in cases if c.get('open') and c.get('match') == 'exact']
+    ent['verdict'] = verdict
+    ent['why'] = why[:200]
+    ent['a'] = bool(exact)
+    ent['bd'] = max((str(c.get('filed') or '') for c in exact), default='')
+
+
+def resolve_possible(here=HERE, env=None, transport=None, clock=None, provider=None, leads=None,
+                     cache=None, budget=None, network=True, max_requests=None, deadline=None,
+                     today=None):
+    """Resolve open plausible (lead, case) pairs on current leads. Returns counts only.
+
+    With cache=None it loads and saves bk_lead_cache.json itself; the nightly run passes its own
+    in-memory leads/cache/budget and saves the cache after. bk_overrides_auto.json is rewritten
+    every call from what this call can prove, so a clear whose evidence is gone does not linger."""
+    env = os.environ if env is None else env
+    clock = clock or Clock()
+    now = clock.time()
+    today = today or dt.date.fromtimestamp(now)
+    start = residence_known_from(today)
+    own_cache = cache is None
+    if own_cache:
+        if cache_unreadable():
+            log('Resolver: bk_lead_cache.json is unreadable. Nothing resolved; possible holds stay.')
+            return {'error': 'cache_unreadable'}
+        cache = load_cache()
+    leads = load_leads(here) if leads is None else leads
+    human = load_overrides(include_auto=False)
+    db = load_debtor_db()
+    db_dirty = False
+    out = {'pairs': 0, 'domicile': 0, 'addr_clear': 0, 'upgraded': 0, 'held': 0, 'requests': 0,
+           'net_errors': 0, 'held_why': {}}
+    clears = []
+    held = []
+    remaining = []
+    for key in sorted(leads):
+        ld = leads[key]
+        ent = cache.get(key)
+        if not isinstance(ent, dict):
+            continue
+        owners = lead_owners(ld)
+        for c in apply_override(ent.get('cases') or [], key, human):
+            if not (c.get('open') and c.get('match') == 'plausible' and c.get('no')):
+                continue
+            out['pairs'] += 1
+            evidence, why_not = domicile_decision(ld, owners, c, start)
+            if evidence:
+                clears.append({'lead_id': key, 'case_number': str(c.get('no')), 'court': c.get('court', ''),
+                               'filed': c.get('filed', ''), 'reason': REASON_DOMICILE, 'evidence': evidence})
+                out['domicile'] += 1
+                continue
+            remaining.append((key, ld, owners, c, why_not))
+    provider = provider or get_provider(env=env)
+    ok_av = False
+    if network:
+        ok_av, _why = provider.available(env)
+    cap = _resolve_max_requests(env, RESOLVE_CLI_REQ if max_requests is None else max_requests)
+    if ok_av and budget is None:
+        budget = load_budget(now)
+    transport = transport or urllib_transport
+    run_t0 = clock.time()
+    upgraded = set()
+    remaining.sort(key=lambda r: (contact_rank(r[1]), str(r[3].get('no'))))
+    for key, ld, owners, c, why_not in remaining:
+        ck = '%s|%s' % (str(c.get('court') or '').lower(), case_no_key(c.get('no')))
+        rec = db.get(ck)
+        if not _debtor_fresh(rec, clock.time()):
+            rec = None
+        if rec is None and ok_av:
+            spent = sum(1 for t in budget.hits if t >= run_t0)
+            if spent + 2 > cap or _slot_wait(budget, clock.time(), reserve=NIGHTLY_PRESEND_RESERVE) is None:
+                ok_av = False
+            elif deadline is not None and clock.time() >= float(deadline):
+                ok_av = False
+            else:
+                try:
+                    rec = fetch_debtor_record(str(c.get('court') or '').lower(), str(c.get('no')), provider,
+                                              transport, budget, clock, reserve=NIGHTLY_PRESEND_RESERVE,
+                                              deadline=deadline)
+                    rec['t'] = round(clock.time(), 1)
+                    db[ck] = rec
+                    db_dirty = True
+                except (TimeBudget, BudgetExhausted, RateLimited):
+                    ok_av = False
+                except ProviderError:
+                    out['net_errors'] += 1
+                    if out['net_errors'] >= NIGHTLY_NET_ERROR_LIMIT:
+                        ok_av = False
+        decision = None
+        if rec is not None and rec.get('status') == 'ok':
+            decision = address_decision(ld, owners, rec, c, start)
+        if decision == 'match':
+            for row in cache[key].get('cases') or []:
+                if case_no_key(row.get('no')) == case_no_key(c.get('no')):
+                    row['match'] = 'exact'
+                    row['up'] = 'debtor-address'
+            upgraded.add(key)
+            out['upgraded'] += 1
+            continue
+        if decision == 'elsewhere':
+            clears.append({'lead_id': key, 'case_number': str(c.get('no')), 'court': c.get('court', ''),
+                           'filed': c.get('filed', ''), 'reason': REASON_ADDR, 'evidence': 'debtor-address'})
+            out['addr_clear'] += 1
+            continue
+        out['held'] += 1
+        if rec is None:
+            addr = 'debtor address not fetched'
+        elif rec.get('status') != 'ok':
+            addr = 'no debtor address on CourtListener'
+        else:
+            addr = 'debtor address not conclusive'
+        label = '%s / %s' % (why_not or 'n/a', addr)
+        out['held_why'][label] = out['held_why'].get(label, 0) + 1
+        # Per pair, for Call Mode's "Bankruptcy check" list: why this one is still a person's call.
+        # Generic labels plus the debtor's city/state when CourtListener has it (no street, no name).
+        dplace = ''
+        if rec is not None and rec.get('status') == 'ok':
+            for d in rec.get('debtors') or []:
+                if isinstance(d, dict) and match_owners(owners, [str(d.get('name') or '')]):
+                    dplace = ', '.join(x for x in (str(d.get('city') or '').strip().title(),
+                                                   str(d.get('state') or '').strip().upper()) if x)
+                    if dplace:
+                        break
+        held.append({'lead_id': key, 'case_number': str(c.get('no')),
+                     'why': label + ((' / debtor on file: ' + dplace) if dplace else '')})
+    for key in upgraded:
+        _recompute_entry(cache[key])
+    if budget is not None:
+        out['requests'] = sum(1 for t in budget.hits if t >= run_t0)
+    _dump(auto_overrides_path(), {
+        '_about': ('Written by bk_lookup.py (possible-hold resolver). Rebuilt every run; do not edit. '
+                   'People clear pairs in bk_overrides.json, which this never writes.'),
+        'generated': _stamp(),
+        'roll_window_from': start.isoformat(),
+        'clears': clears,
+        'held': held,
+    })
+    if db_dirty:
+        _dump(debtor_addr_path(), db)
+    if own_cache and upgraded:
+        save_cache(cache)
+    global _HOLD_MEMO
+    _HOLD_MEMO = None
+    return out
+
+
 def run_nightly(here=HERE, env=None, transport=None, clock=None, provider=None, progress=None):
     """progress, when given, is a dict this run keeps current (stage, budget, filings, checked,
     errors, truncated) so main() can write real counters if the run dies part way."""
@@ -2701,6 +3211,34 @@ def run_nightly(here=HERE, env=None, transport=None, clock=None, provider=None, 
                     prog.update(checked=checked, errors=errors, truncated=truncated_n)
                     break
             prog.update(checked=checked, errors=errors, truncated=truncated_n)
+    prog['stage'] = 'review'
+    try:
+        # Call Mode "Bankruptcy check" taps (bk_review.apply_notes): a person's 'not them' goes to
+        # bk_overrides.json, 'it's them' makes the row exact. Before the resolver, so a pair a person
+        # called is not also auto-resolved. Saved with the cache below.
+        import bk_review
+        rv = bk_review.apply_notes(cache=cache, save=False, here=here)
+        log('CourtListener: Call Mode bankruptcy taps: not-them=%d its-them=%d before=%d stale=%d%s'
+            % (rv.get('cleared', 0), rv.get('upgraded', 0), rv.get('already', 0), rv.get('ignored', 0),
+               (' (%s)' % rv['error']) if rv.get('error') else ''))
+    except Exception as e:
+        log('CourtListener: Call Mode bankruptcy taps not applied (%s). Those holds stay as they were.'
+            % type(e).__name__)
+    prog['stage'] = 'resolve'
+    resolved = {}
+    try:
+        # Evidence clears/upgrades for possible holds. The local domicile rule always runs; the
+        # debtor-address reads only use what the lead searches left, under the same deadline.
+        resolved = resolve_possible(
+            here=here, env=env, transport=transport, clock=clock, provider=provider, leads=leads,
+            cache=cache, budget=budget, network=bool(ok_av and not time_stopped and clock.time() < deadline),
+            max_requests=_resolve_max_requests(env, RESOLVE_NIGHTLY_REQ), deadline=deadline)
+        log('CourtListener: possible holds resolved: domicile=%d debtor-address=%d upgraded=%d held=%d '
+            'requests=%d' % (resolved.get('domicile', 0), resolved.get('addr_clear', 0),
+                             resolved.get('upgraded', 0), resolved.get('held', 0), resolved.get('requests', 0)))
+    except Exception as e:
+        log('CourtListener: possible-hold resolver failed (%s). Those holds stay as they were.'
+            % type(e).__name__)
     prog['stage'] = 'save'
     save_cache(cache)
     fields = _budget_fields(budget, clock.time())
@@ -2726,6 +3264,9 @@ def run_nightly(here=HERE, env=None, transport=None, clock=None, provider=None, 
                  reason=reason, needing_search=needing, searched_this_run=checked,
                  match_s=match_s, requests_this_run=this_run_requests, starved_runs=starved,
                  last_http_status=fail_status, pull_attempts=fail_attempts, pull_fail=fail_label,
+                 resolve_domicile=resolved.get('domicile', 0), resolve_addr_clear=resolved.get('addr_clear', 0),
+                 resolve_upgraded=resolved.get('upgraded', 0), resolve_held=resolved.get('held', 0),
+                 resolve_requests=resolved.get('requests', 0),
                  **fields)
     log('CourtListener: status filings=%d checked=%d holds=%d errors=%d truncated=%d requests=%d' % (
         len(items) if isinstance(items, dict) else 0, checked, hold_n, errors, truncated_n,
@@ -2892,10 +3433,25 @@ def main(argv=None, clock=None, transport=None, here=None):
     ap = argparse.ArgumentParser(description='Federal bankruptcy check (CourtListener)')
     ap.add_argument('--status', action='store_true')
     ap.add_argument('--case', action='append', default=[])
+    ap.add_argument('--resolve-possible', action='store_true',
+                    help='clear or harden possible holds with evidence (domicile, debtor address)')
+    ap.add_argument('--offline', action='store_true', help='with --resolve-possible: no CourtListener reads')
     args = ap.parse_args(argv)
     if args.status:
         st = public_status()
         log('CourtListener status: ' + json.dumps(st, sort_keys=True))
+        return 0
+    if args.resolve_possible:
+        clock = clock or Clock()
+        res = resolve_possible(here=here or HERE, transport=transport, clock=clock, network=not args.offline,
+                               deadline=clock.time() + max_runtime_s())
+        if res.get('error'):
+            log('Resolver: ' + res['error'])
+            return 1
+        log('Resolver: pairs=%d domicile=%d debtor-address=%d upgraded=%d held=%d requests=%d' % (
+            res['pairs'], res['domicile'], res['addr_clear'], res['upgraded'], res['held'], res['requests']))
+        for label, n in sorted(res['held_why'].items(), key=lambda kv: -kv[1]):
+            log('  held %4d  %s' % (n, label))
         return 0
     cases = [str(c).strip() for c in (args.case or []) if str(c or '').strip()]
     if cases:

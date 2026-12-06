@@ -1022,6 +1022,20 @@ def _merge_note(cur, inc):
             _rm[d] = dict(x, n=d)
             _ro.append(_rm[d])
         out['wpr'] = _ro
+    # Call Mode "Bankruptcy check" taps (notes.bkrev = {case number: {d: 'not'|'is', ts, by}}, 2026-12-06).
+    # Union by bankruptcy case number so a second case decided on another push is not dropped by the
+    # fill-only loop below; 'is' (it's them) wins over 'not' and is never undone. bk_review.py
+    # --from-notes reads the result.
+    a, b = cur.get('bkrev'), inc.get('bkrev')
+    if isinstance(a, dict) or isinstance(b, dict):
+        rv = {}
+        for src in (a if isinstance(a, dict) else {}, b if isinstance(b, dict) else {}):
+            for no, v in src.items():
+                if not isinstance(v, dict) or v.get('d') not in ('not', 'is'):
+                    continue
+                if no not in rv or (v.get('d') == 'is' and rv[no].get('d') != 'is'):
+                    rv[no] = v
+        out['bkrev'] = rv
     for field in ('optout', 'wrongown'):
         a, b = cur.get(field), inc.get(field)
         if a and b:
@@ -1083,7 +1097,8 @@ def _merge_note(cur, inc):
     if a or b:
         out['atty'] = min(str(a), str(b)) if (a and b) else (a or b)
     for k, v in inc.items():
-        if k in out or k in ('touches', 'dials', 'optlog', 'badph', 'dntph', 'status', 'cooldownH', 'wpr', 'route', 'atty'):
+        if k in out or k in ('touches', 'dials', 'optlog', 'badph', 'dntph', 'status', 'cooldownH', 'wpr', 'route', 'atty',
+                             'bkrev'):
             continue
         if _dead and k in _AFTER_YES_KEYS:
             continue          # a suppressed lead is not handed a next step by a fill
