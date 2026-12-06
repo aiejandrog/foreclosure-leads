@@ -486,6 +486,43 @@ def known_debt_of(row):
         return {'total': 0.0, 'parts': [], 'indicative': False, 'how': ''}
 
 
+def chain_untrusted(row):
+    """True when the row's recorded-chain debt is a NAME-MATCHED read the equity math does not trust.
+
+    orconf 'low' = the lien search matched the owner's NAME too broadly (common name, too many
+    records or loans, MERS ambiguity), so the mortgage it found may be a namesake's. equity_state
+    turns that chain into a CEILING ('unpriced' / 'none', eqlow) on every county chain, and Call
+    Mode's equity math (_call_equity_parts, _floor_equity) leaves it out. The one low chain
+    equity_state DOES stand behind is a Miami subdivision-anchored chain it stamped 'priced'
+    (state_of's documented asymmetry), so that one stays trusted here too. Never raises."""
+    try:
+        r = _d(row)
+        return _s(r.get('orconf')).lower() == 'low' and r.get('eqstate') != 'priced'
+    except Exception:
+        return False
+
+
+def trusted_debt_of(row):
+    """known_debt_of() minus the debt the equity math does not trust (2026-12-06 audit).
+
+    The UNDERWATER hold used to count a low-confidence, name-matched mortgage that Call Mode's own
+    equity figure leaves out: 68 lis pendens leads (Broward 65, Palm Beach 3) were dropped as
+    underwater when the ONLY debt on the row was a mortgage that may belong to someone else, while
+    the card beside them read CEILING ONLY. One rule now, shared by the gate and Call Mode: the
+    judgment / payoff, a priced or confident recorded chain and a validated deep-equity inventory
+    count; an untrusted chain (chain_untrusted) does not. It is not thrown away: `unverified`
+    carries its dollars so a caller can say a ceiling exists, and the card keeps saying CEILING.
+    Same shape as known_debt_of plus {'unverified': float}. Never raises."""
+    d = known_debt_of(row)
+    if not chain_untrusted(row):
+        return dict(d, unverified=0.0)
+    keep = [p for p in d['parts'] if p.get('kind') == 'judgment']
+    drop = round(sum(p['usd'] for p in d['parts'] if p.get('kind') != 'judgment'), 2)
+    return {'total': round(sum(p['usd'] for p in keep), 2), 'parts': keep,
+            'indicative': any(p['kind'] == 'principal' for p in keep),
+            'how': ' + '.join(p['label'] for p in keep), 'unverified': drop}
+
+
 # --------------------------------------------------------------------------------------------
 # (1) TELL #3 — the HOA / association co-defendant
 # --------------------------------------------------------------------------------------------
@@ -937,7 +974,10 @@ def risk_flags(row):
         # Sisavath through. A lead whose known debt exceeds its value is not a deep dive we owe, it
         # is a pitch that must not happen, and that is true whether or not anyone calls it "equity".
         basis = basis_of(r)
-        debt = known_debt_of(r)
+        # TRUSTED DEBT ONLY (2026-12-06): a name-matched low-confidence mortgage cannot by itself
+        # make a lead UNDERWATER. It stays on the card as a CEILING (eqstate unpriced/none, eqlow)
+        # and the lead goes out with that warning; debt the equity math trusts still holds as before.
+        debt = trusted_debt_of(r)
         # Market basis: debt >= basis. County roll basis: debt must clear the roll's lag too
         # (COUNTY_ROLL_LAG), because a first-mortgage judgment at the assessed value is normal.
         _uw_bar = basis if basis_src_of(r) == 'arv' else basis / COUNTY_ROLL_LAG

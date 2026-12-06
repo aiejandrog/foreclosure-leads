@@ -1942,9 +1942,10 @@ def _call_equity_parts(d):
       - judgment not posted (`ju`): qualify() writes 0 there, which read as a KNOWN 0% and sorted
         above genuinely unknown leads. The debt is unknown, so the equity is unknown: None.
       - otherwise (basis_of - debt) / basis_of, and never higher than the scraped figure.
-    One difference from the gate: a chain read at orconf 'low' (a common-name match the lien
-    engines themselves say to verify) is left out here. The gate may still hold on it, which is the
-    safe side; ranking a lead down on a mortgage that may be someone else's is not.
+    A chain read at orconf 'low' (a common-name match the lien engines themselves say to verify)
+    is left out here unless equity_state priced it, by diligence_flags.chain_untrusted: the SAME
+    test the UNDERWATER gate uses since 2026-12-06, so the gate can no longer hold a lead as
+    underwater on a mortgage this figure leaves out (68 LP leads were dropped that way).
     known_debt_of takes the smallest defensible chain read (max, not sum), so this can still sit
     above the board's _netEqOf when a lead carries several liens; it is never above `eq`."""
     if d.get('ju') or d.get('judgment_unknown'):
@@ -1965,7 +1966,7 @@ def _call_equity_parts(d):
     # as confirmed-zero instead of unknown. Same rule as the unposted judgment above: unknown, not zero.
     if not (basis and basis > 0):
         return None, 0
-    low = str(d.get('orconf') or '').strip().lower() == 'low'
+    low = _DF.chain_untrusted(d)         # the same test the UNDERWATER gate uses (2026-12-06)
     owed = sum(p['usd'] for p in parts if p.get('kind') == 'judgment')
     chain = 0 if low else sum(p['usd'] for p in parts if p.get('kind') != 'judgment')
     debt = owed + chain
@@ -2082,7 +2083,7 @@ def _floor_equity(d):
     RECORDED DEBT ONLY. A lis pendens row whose debt is loan_balance's amortized ESTIMATE
     (debtEst / eqest, 43 of the LP floor drops) or BatchData's estimated balance carries no recorded
     figure the floor may act on: no floor. A judgment or a recorded chain amount always counts.
-    A chain read at orconf 'low' is left out, as in _call_equity_parts."""
+    An untrusted chain (diligence_flags.chain_untrusted) is left out, as in _call_equity_parts."""
     if not isinstance(d, dict) or d.get('ju') or d.get('judgment_unknown'):
         return None
     try:
@@ -2095,7 +2096,7 @@ def _floor_equity(d):
         return None
     if not basis > 0:
         return None
-    low = str(d.get('orconf') or '').strip().lower() == 'low'
+    low = _DF.chain_untrusted(d)         # the same test the UNDERWATER gate uses (2026-12-06)
     judg = [p for p in parts if p.get('kind') == 'judgment' and (p.get('usd') or 0) > 0]
     if not judg and (d.get('eqest') or d.get('debtEst')):
         return None                      # the only debt on this row is an amortization estimate

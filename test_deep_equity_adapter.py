@@ -232,7 +232,9 @@ class HoldChangeTests(unittest.TestCase):
                          (False, True, 'UNDERWATER'))
 
     def test_released_hold_is_listed(self):
-        ch = self.bake(dict(self.lead, orjunior=250000, orsurv=250000), self.result)
+        # orconf 'ok': since 2026-12-06 a low-confidence chain cannot hold a lead UNDERWATER on its
+        # own (diligence_flags.trusted_debt_of), so the 'before' hold needs a trusted chain.
+        ch = self.bake(dict(self.lead, orconf='ok', orjunior=250000, orsurv=250000), self.result)
         self.assertEqual(len(ch), 1)
         self.assertEqual((ch[0]['hold_before'], ch[0]['code_before'], ch[0]['hold_after']),
                          (True, 'UNDERWATER', False))
