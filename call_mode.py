@@ -2071,6 +2071,42 @@ def _call_equity(d):
     return _call_equity_parts(d)[0]
 
 
+def _floor_equity(d):
+    """Equity % the -25 FLOOR reads (2026-12-06 audit), or None = the floor does not apply.
+
+    The floor read _call_equity: debt against the raw county value. The UNDERWATER gate
+    (diligence_flags) measures a county-roll basis against value / COUNTY_ROLL_LAG, because the roll
+    lags the market and a first-mortgage judgment at the assessed value is normal. 35 of 55 floor
+    drops were not underwater by the gate's own test. Same basis as the gate now: a confident ARV
+    as it is, a county value divided by the lag.
+    RECORDED DEBT ONLY. A lis pendens row whose debt is loan_balance's amortized ESTIMATE
+    (debtEst / eqest, 43 of the LP floor drops) or BatchData's estimated balance carries no recorded
+    figure the floor may act on: no floor. A judgment or a recorded chain amount always counts.
+    A chain read at orconf 'low' is left out, as in _call_equity_parts."""
+    if not isinstance(d, dict) or d.get('ju') or d.get('judgment_unknown'):
+        return None
+    try:
+        import diligence_flags as _DF
+        basis = float(_DF.basis_of(d) or 0)
+        src = _DF.basis_src_of(d)
+        parts = _DF.known_debt_of(d)['parts']
+        lag = float(_DF.COUNTY_ROLL_LAG)
+    except Exception:
+        return None
+    if not basis > 0:
+        return None
+    low = str(d.get('orconf') or '').strip().lower() == 'low'
+    judg = [p for p in parts if p.get('kind') == 'judgment' and (p.get('usd') or 0) > 0]
+    if not judg and (d.get('eqest') or d.get('debtEst')):
+        return None                      # the only debt on this row is an amortization estimate
+    rec = judg + [p for p in parts if p.get('kind') == 'principal' and not low and (p.get('usd') or 0) > 0]
+    if not rec:
+        return None
+    debt = sum(float(p['usd']) for p in rec)
+    bar = basis if src == 'arv' else basis / lag
+    return round((bar - debt) / bar * 100.0, 1)
+
+
 # HOW FAR OUT A DATED SALE MAY BE AND STILL REACH THE DIAL QUEUE (2026-10-15, Alejandro: "anything
 # blocking leads coming in, unblock it", equity bar kept). Was 60. The auction calendars are scraped
 # 120 days ahead (foreclosure_leads.AUCTION_HORIZON_DAYS), so a 60-day cut held every lead 61-120
@@ -2468,6 +2504,7 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
     # phone. (The test that "proved" it passed on a hand-fabricated note. Test the data the app
     # actually produces, not the mechanism you imagined.) Groups only, so the common singleton adds
     # zero bytes; ships INSIDE the encrypted payload because case lists are outreach intelligence.
+    _lk_addr = {}                  # case -> street of each Find a number row made here (household seating)
     _groups = {}
     for d in slim:
         k = d.get('pkey')
@@ -2543,7 +2580,7 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         # ($698k judgment / $409k value, sale next day) — a lead no outcome could have salvaged.
         # KNOWN is the load-bearing word: eq=None means NOT CHECKED and always ships (the not-
         # checked-is-not-zero rule). -25 keeps thin-but-arguable deals; override via env.
-        _eqf = _call_equity(d)
+        _eqf = _floor_equity(d)          # gate's basis, recorded debt only (see _floor_equity)
         if _eqf is not None and _eqf <= float(os.environ.get('CALLMODE_EQ_FLOOR', '-25')):
             continue
         phones, phdnc = (d.get('phones') or []), (d.get('phdnc') or [])
@@ -2637,13 +2674,15 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         # phone entirely, not even Find a number. They now go to Find a number, where he looks the
         # owner up on Whitepages; never a dial row, because value and equity are unverifiable until
         # the parcel is linked (the number he finds is typed in, and the card says what is unverified).
-        if re.search(r'parcel not linked', str(d.get('warn') or ''), re.I):
-            if n_dnc == 0 and lookup is not None:     # a do-not-call number is never marked for lookup
-                need_lookup = True
-            else:
-                continue
+        # 2026-12-06 audit: a parcel-not-linked row carrying ANY do-not-call number was dropped from both
+        # lists, even with 1-9 clean numbers beside it (21 auction leads), and one with clean numbers
+        # and no DNC went to Find a number without them (8 rows, the numbers retyped by hand). Now it is
+        # treated like any row: the clean numbers dial (value and equity stay unverified on the card,
+        # eq None = not checked), no clean number and no DNC -> Find a number (need_lookup above),
+        # DNC numbers only -> dropped by the line above. A DNC number is never dialable either way.
         if need_lookup:
             # Every gate above passed; only the number is missing. Not a dial row (no `p`).
+            _lk_addr[case] = _addr_show((d.get('addr') or '').strip())
             _lk_rp = bool(replied) and (case in replied or any(
                 c in replied for c in (_groups.get(d.get('pkey') or '') or ())))
             lookup.append({'c': case, 'sb': 0 if _lk_rp else _seat_bucket(case), 'rp': 1 if _lk_rp else None, 'pk': d.get('pkey') or ('C' + case),
@@ -3022,7 +3061,19 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         if _replied and any(str(c) in _replied for c in [r.get('c')] + list(r.get('pcs') or [])):
             r['rp'] = 1
             _pin.add(str(r.get('c')))
-    _seat_by_household(out, pin=_pin)
+    # FIND A NUMBER ROWS JOIN THE HOUSEHOLD SEATING (2026-12-06 audit: 26 households split across the
+    # two phones). A lookup row took the bucket of its own case number; dial rows were regrouped by
+    # person key, street line + ZIP and phone. The lookup rows made here now enter the same grouping
+    # (person key and street line; they have no phone), and take the group's bucket.
+    _lk_new = [x for x in (lookup if lookup is not None else ()) if x.get('c') in _lk_addr]
+    if _lk_new:
+        _prox = [{'c': x['c'], 'pk': x.get('pk'), 'a': _lk_addr[x['c']], 'z': x.get('z'), 'sb': x.get('sb')}
+                 for x in _lk_new]
+        _seat_by_household(out + _prox, pin=_pin | {str(x['c']) for x in _lk_new if x.get('rp')})
+        for x, _px in zip(_lk_new, _prox):
+            x['sb'] = _px['sb']
+    else:
+        _seat_by_household(out, pin=_pin)
     _household_links(slim, out)
     # HIGHEST-CONVERTING FIRST (2026-08-19, his words: "I don't want clients whose auction date is
     # today or two-three days out. I need the highest converting leads.") The old key was
