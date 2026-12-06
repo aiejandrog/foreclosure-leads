@@ -75,6 +75,8 @@ rem  thing healthcheck does not grade - ended the run at rc=0 with "health OK" o
 rem  other fault in this list was given a code precisely so the morning could not lie; these two
 rem  were the hole left in that work.
 set "RUNEXIT=0"
+rem  2026-12-06 (Alejandro): a fresh federal bankruptcy clear may release Broward / Palm Beach leads.
+set "DEALFLOW_BK_ALLOW_CL_CLEAR=1"
 set "LPDEG=0"
 
 rem  [0/5] NETWORK FIRST, and this is not defensive padding - it is the 09-14/16/17 post-mortem.
@@ -317,7 +319,7 @@ rem  folds lp_leads.json in, and only this chain rewrites it -- so every new fil
 rem  late, and the sweep drew from the monthly paid-reads cap AFTER the lien pull had spent it (the
 rem  Miami sweep stopped at "59 plaintiff names not searched"). It now runs first.
 python -u refresh_progress.py step 2c-lp
-echo [2c/5] Fresh LIS PENDENS front-of-funnel (name-sweep top plaintiffs, ISO dates -> lp_leads.json)...
+echo [2c-lp/5] Fresh LIS PENDENS front-of-funnel (name-sweep top plaintiffs, ISO dates -> lp_leads.json)...
 rem  The docket-wide blank-name sweep is walled, but NAME searches aren't: sweep the ~34 lenders who
 rem  file most foreclosures over a rolling window, keep the LIS PENDENS, dedupe -> the owner the DAY
 rem  their case is filed. lp_leads.py shapes them into st='LP' board leads (the Fresh-filings lane).
