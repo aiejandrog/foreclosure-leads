@@ -462,6 +462,15 @@ bankruptcy case number for one lead id after a person has verified the false pos
 Another lead on that case stays held. Dropping the only case still does not release a
 Broward or Palm Beach lead unless `DEALFLOW_BK_ALLOW_CL_CLEAR=1`.
 
+**Call Mode "Bankruptcy check" (2026-12-06).** Possible-bankruptcy leads (`bk_review.open_plausible`)
+ship inside the encrypted Call Mode payload only (`bk`), never as dial or Find a number rows. Per open
+case: number, court, filed, CourtListener link, the resolver's per-pair reason (`held` in
+`bk_overrides_auto.json`). "Not them" / "It's them" save `notes[c].bkrev[case] = {d: 'not'|'is'}`;
+the send bridge unions it by case ('is' wins). `bk_review.py --from-notes`, also run inside the
+nightly `bk_lookup.py` before the resolver, writes 'not' to `bk_overrides.json` (add-only, still-plausible
+pairs only, `src: callmode`) and makes 'is' an exact match (stay_active, permanent). Stale taps are
+ignored. Test: `python _bkcallreviewtest.py`.
+
 **PACER release (2026-09-28, Alejandro has a PACER account).** A fresh production per-lead
 `clear` in `pacer_stay_cache.json` (`stay_gate.pacer_verdict`, 14-day max age, and only from a nationwide 8-year search: a `--region fl`
 or short `--lookback-years` clear is `stay_unverified`) with no blocking

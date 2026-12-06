@@ -2955,6 +2955,7 @@ def resolve_possible(here=HERE, env=None, transport=None, clock=None, provider=N
     out = {'pairs': 0, 'domicile': 0, 'addr_clear': 0, 'upgraded': 0, 'held': 0, 'requests': 0,
            'net_errors': 0, 'held_why': {}}
     clears = []
+    held = []
     remaining = []
     for key in sorted(leads):
         ld = leads[key]
@@ -3034,6 +3035,18 @@ def resolve_possible(here=HERE, env=None, transport=None, clock=None, provider=N
             addr = 'debtor address not conclusive'
         label = '%s / %s' % (why_not or 'n/a', addr)
         out['held_why'][label] = out['held_why'].get(label, 0) + 1
+        # Per pair, for Call Mode's "Bankruptcy check" list: why this one is still a person's call.
+        # Generic labels plus the debtor's city/state when CourtListener has it (no street, no name).
+        dplace = ''
+        if rec is not None and rec.get('status') == 'ok':
+            for d in rec.get('debtors') or []:
+                if isinstance(d, dict) and match_owners(owners, [str(d.get('name') or '')]):
+                    dplace = ', '.join(x for x in (str(d.get('city') or '').strip().title(),
+                                                   str(d.get('state') or '').strip().upper()) if x)
+                    if dplace:
+                        break
+        held.append({'lead_id': key, 'case_number': str(c.get('no')),
+                     'why': label + ((' / debtor on file: ' + dplace) if dplace else '')})
     for key in upgraded:
         _recompute_entry(cache[key])
     if budget is not None:
@@ -3044,6 +3057,7 @@ def resolve_possible(here=HERE, env=None, transport=None, clock=None, provider=N
         'generated': _stamp(),
         'roll_window_from': start.isoformat(),
         'clears': clears,
+        'held': held,
     })
     if db_dirty:
         _dump(debtor_addr_path(), db)
@@ -3197,6 +3211,19 @@ def run_nightly(here=HERE, env=None, transport=None, clock=None, provider=None, 
                     prog.update(checked=checked, errors=errors, truncated=truncated_n)
                     break
             prog.update(checked=checked, errors=errors, truncated=truncated_n)
+    prog['stage'] = 'review'
+    try:
+        # Call Mode "Bankruptcy check" taps (bk_review.apply_notes): a person's 'not them' goes to
+        # bk_overrides.json, 'it's them' makes the row exact. Before the resolver, so a pair a person
+        # called is not also auto-resolved. Saved with the cache below.
+        import bk_review
+        rv = bk_review.apply_notes(cache=cache, save=False, here=here)
+        log('CourtListener: Call Mode bankruptcy taps: not-them=%d its-them=%d before=%d stale=%d%s'
+            % (rv.get('cleared', 0), rv.get('upgraded', 0), rv.get('already', 0), rv.get('ignored', 0),
+               (' (%s)' % rv['error']) if rv.get('error') else ''))
+    except Exception as e:
+        log('CourtListener: Call Mode bankruptcy taps not applied (%s). Those holds stay as they were.'
+            % type(e).__name__)
     prog['stage'] = 'resolve'
     resolved = {}
     try:

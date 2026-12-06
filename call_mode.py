@@ -3609,6 +3609,57 @@ def mark_lookup(cov, lookup, crew_sb=None):
     return n
 
 
+def bk_review_rows(slim, cov=None):
+    """Leads held as a POSSIBLE bankruptcy (open plausible CourtListener match, stay gate code
+    stay_unverified) for the "Bankruptcy check" list, one row per lead:
+        {c, on, o, a, ct, k: [{n: case number, ct: court, f: filed, u: CourtListener link, w: why held}]}
+
+    These ride INSIDE the encrypted payload only (key `bk`) and never become dial rows or Find a number
+    rows: call_rows already drops every federally held lead, and nothing here touches `rows`/`lookup`.
+    The list is bk_review.open_plausible's (the same test bk_review.csv and --from-notes use), so the
+    page can only offer pairs the engine will accept. Opted-out, dead and CLIENT leads are left off.
+    Any failure reading the cache ships no list (the holds themselves are unaffected)."""
+    try:
+        import bk_lookup as bk
+        import bk_review as br
+        import stay_gate
+        data, exists = bk._load(bk.cache_path())
+        if not (exists and isinstance(data, dict)):
+            return []
+        overrides = bk.load_overrides()
+        why = br.held_reasons()
+    except Exception:
+        return []
+    skip = {r.get('c') for r in (cov or ()) if r.get('oo') or r.get('client')}
+    out, seen = [], set()
+    for d in slim:
+        case = (d.get('case') or '').strip()
+        if not case or case in seen or case in skip or d.get('client'):
+            continue
+        seen.add(case)
+        try:
+            key = stay_gate.pacer_key(case)
+            cases = br.open_plausible(key, data.get(key), overrides) if key else []
+        except Exception:
+            cases = []
+        if not cases:
+            continue
+        ks = []
+        for c in cases[:6]:
+            no = str(c.get('no') or '')[:40]
+            ks.append({k: v for k, v in {
+                'n': no, 'ct': str(c.get('court') or '')[:12], 'f': str(c.get('filed') or '')[:10],
+                'u': br.search_link(no), 'w': why.get((key, bk.case_no_key(no))) or None,
+            }.items() if v})
+        _on = _greet_name(d)
+        _o = (d.get('owners') or d.get('oname') or '').strip()
+        row = {'c': case, 'on': _on, 'o': (_o if _o != _on else None),
+               'a': _addr_show((d.get('addr') or '').strip()) or None,
+               'ct': (str(d.get('county') or 'MIAMI-DADE').strip().upper()[:2] or None), 'k': ks}
+        out.append({k: v for k, v in row.items() if v not in (None, '', [])})
+    return out
+
+
 def _identity_opted_fn(slim, optouts):
     """call_rows' identity-ledger test, lifted to a standalone closure so coverage_rows can reuse
     the SAME reader instead of growing a second one. Returns a predicate; a no-op when the ledger
@@ -4359,8 +4410,13 @@ def make_callmode(slim, codes, encrypt, built, board_sig, optouts=None, deads=No
             'lanes on the phone would under-count the book: %s%s\n'
             '  A new gate in call_rows drops leads; coverage_rows has to pick them up.'
             % (len(_lost), ', '.join(_lost[:8]), ' ...' if len(_lost) > 8 else ''))
+    # "Bankruptcy check" list (possible-bankruptcy holds a person clears or confirms). Payload only.
+    _bk = bk_review_rows(slim, _cov)
     _plain = json.dumps({'r': rows, 'b': _cov, 'x': phone_index(slim, lookup_hold_fn(slim, optouts, deads)),
-                         's': _sealed_identity(), 'n': sorted(dnc_numbers(slim))})
+                         's': _sealed_identity(), 'n': sorted(dnc_numbers(slim)), 'bk': _bk})
+    if _bk:
+        print('call mode: %d lead(s) held as possible bankruptcy (%d case(s)) on the page under '
+              '"Bankruptcy check"' % (len(_bk), sum(len(r.get('k') or []) for r in _bk)))
     # SAY THE PAYLOAD SIZE OUT LOUD, every build. This page exists to open on cell data at a door
     # (~100 KB was the founding budget) and coverage roughly doubles it. A number in the log is what
     # makes the next person's addition to these rows a decision rather than an accident.
@@ -5277,6 +5333,7 @@ __FUNNELJS__
    numbers and NO email addresses, only counts, so nothing here can be dialled or written to by
    accident — see the docstring on the Python side for why that is structural and not a flag. */
 var COV = [], BLANE = null;      /* BLANE: null = the dial queue; a FUNNEL key = the board-lane view */
+var BKR = [], BKSKIP = {};       /* Bankruptcy check rows (payload `bk`) and this session's skips */
 
 /* THE ADAPTER, and the ONLY thing standing between the two row shapes. It maps FIELDS. It decides
    nothing: which lane a lead is in is _funnelStage's answer, on the board and here, from the same
@@ -5455,11 +5512,12 @@ async function boot(){
      can resolve numbers that are NOT among the dialable rows (67% of them). Accept BOTH shapes —
      an older decrypted copy can still be sitting in this device's cache. */
   var take=function(p){ if(!p) return null;
-    if(Array.isArray(p)){ ROWS=_dropExpired(p); PHIDX=null; COV=[]; return ROWS; }
+    if(Array.isArray(p)){ ROWS=_dropExpired(p); PHIDX=null; COV=[]; BKR=[]; return ROWS; }
     /* `b` is the coverage set (2026-09-17). Absent on an older decrypted copy sitting in this
        device's cache, in which case the board lanes count only the dial queue and say so, rather
        than quietly reporting a book two thirds the size of the one on the laptop. */
     ROWS=p.r||[]; PHIDX=p.x||null; COV=p.b||[]; ROWS=_dropExpired(ROWS);
+    BKR=Array.isArray(p.bk)?p.bk:[];   /* possible-bankruptcy holds for the Bankruptcy check list */
     DNCALL=Array.isArray(p.n)?p.n:[];   /* every number do-not-call on ANY lead, dial row or not */
     try{ _applySealedSender(p.s); }catch(e){}   /* identity is sealed in the payload, never in the page */
     return ROWS; };
@@ -7325,6 +7383,9 @@ function head(){
     : '';
   var _lkN = lkRows().length;
   var _lkBtn = (_lkN || lkSkippedRows().length || lkVacantRows().length) ? '<button data-lk="1" class="' + (BLANE === '__lk' ? 'on' : '') + '">&#128269; Find a number &middot; ' + _lkN + '</button>' : '';
+  /* Bankruptcy check: shown while any lead still has an undecided case; the badge is that lead count */
+  var _bkN = bkrRows().length;
+  if(_bkN || BLANE === '__bk') _lkBtn += '<button data-bkr="1" class="' + (BLANE === '__bk' ? 'on' : '') + '">&#9878; Bankruptcy check &middot; ' + _bkN + '</button>';
   /* THE CLOCK SITS ON TOP (2026-11-19). It was the last thing in viewBar(), under the lane and view
      buttons, which put Pause / +30 min / End work about 415-490px down the first screen. The script
      bar is fixed to the bottom, so on a short screen (375x553, an iPhone SE with Safari's bars up) it
@@ -7514,6 +7575,78 @@ function propertyLabel(r){
 }
 function ownerLabel(r){
   return r.o || r.on || 'Owner name unresolved — check the case record';
+}
+/* ══════════════ BANKRUPTCY CHECK (2026-12-06, Alejandro) ══════════════
+   Leads held as a POSSIBLE bankruptcy: a federal bankruptcy case under the owner's name with nothing
+   on it that ties it to this owner (no address, no county). Nobody calls them until a person
+   compares the filing with the owner. Each open case gets two taps:
+     Not them  -> the engine adds that case to bk_overrides.json for this lead (a person's decision).
+                  When the last case of a lead is cleared, the next build releases it to the normal
+                  gates.
+     It's them -> the engine turns the match exact: a hard hold that never comes back here. Permanent.
+   The tap is saved on the lead note (notes[c].bkrev[case] = {d, ts, tsu, by}) and goes to the send
+   bridge with every other note (saveNotes + queueSync). bk_review.py --from-notes applies it in the
+   nightly bankruptcy run. Nothing on this page clears a hold by itself. Skip only moves a case to the
+   end of the list on this phone, for this session. */
+function bkrDec(c, no){
+  var b = (notes[c] || {}).bkrev, x = b && b[no];
+  return x && (x.d === 'is' || x.d === 'not') ? x.d : '';
+}
+function bkrOpen(r){ return (r.k || []).filter(function(k){ return !bkrDec(r.c, k.n); }); }
+function bkrRows(){ return (BKR || []).filter(function(r){ return bkrOpen(r).length > 0; }); }
+function bkrSave(c, no, d){
+  if(d !== 'is' && d !== 'not') return;
+  var r = (BKR || []).filter(function(x){ return x.c === c; })[0];
+  if(!r || !(r.k || []).some(function(k){ return k.n === no; })) return;
+  var n = notes[c] = notes[c] || {};
+  n.bkrev = n.bkrev || {};
+  if(n.bkrev[no] && n.bkrev[no].d === 'is') return;          /* It's them is permanent */
+  n.bkrev[no] = {d:d, ts:nowTS(), tsu:Date.now(), by:caller()};
+  delete BKSKIP[c + '|' + no];
+  saveNotes(); try{ queueSync(); }catch(e){}
+  toast(d === 'is' ? 'Saved: it is them. This lead stays held for bankruptcy.'
+                   : (bkrOpen(r).length ? 'Saved: not them. This lead has another case to check.'
+                                        : 'Saved: not them. The lead is released on the next build if nothing else holds it.'));
+  render();
+}
+function bkrSkip(c, no){ BKSKIP[c + '|' + no] = Date.now(); render(); }
+function bkrList(){
+  var rows = bkrRows().map(function(r, ix){
+    var open = bkrOpen(r), sk = open.every(function(k){ return BKSKIP[r.c + '|' + k.n]; });
+    return {r:r, open:open, ix:ix, sk:sk};
+  }).sort(function(a, b){ return (a.sk ? 1 : 0) - (b.sk ? 1 : 0) || a.ix - b.ix; });
+  var nCases = rows.reduce(function(t, x){ return t + x.open.length; }, 0);
+  var head_ = '<div class="card"><b>&#9878; Bankruptcy check &middot; ' + rows.length + '</b>'
+            + '<div class="sub">These owners share a name with someone in a federal bankruptcy case, and nothing on '
+            + 'the case ties it to this owner yet. They are held: nobody calls them until a person decides.</div>'
+            + '<div class="sub">Open the case on CourtListener and compare the debtor with the owner and the property. '
+            + '<b>Not them</b> clears that case for this lead. <b>It\'s them</b> keeps the lead held for good. '
+            + 'Both are saved and applied in the nightly run; a cleared lead comes back on the next build.</div>'
+            + '<div class="sub">' + nCases + ' open case' + (nCases === 1 ? '' : 's') + ' to check.</div></div>';
+  if(!rows.length) return head() + head_ + '<div class="card">Nothing to check right now.</div><div class="sheetpad"></div>';
+  var body = rows.map(function(x){
+    var r = x.r;
+    return '<div class="card"' + (x.sk ? ' style="opacity:.6"' : '') + '><b>' + esc(ownerLabel(r)) + '</b>'
+         + (r.ct ? ' <span class="chip">' + esc(r.ct) + '</span>' : '')
+         + '<div class="sub">' + esc(propertyLabel(r)) + '</div>'
+         + x.open.map(function(k){
+             var key = r.c + '|' + k.n;
+             return '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2a3f6b">'
+               + '<div><b>' + esc(k.n) + '</b>' + (k.ct ? ' &middot; ' + esc(k.ct) : '') + (k.f ? ' &middot; filed ' + esc(k.f) : '')
+               + (BKSKIP[key] ? ' <span class="chip">skipped</span>' : '') + '</div>'
+               + '<div class="sub">Why it is held: ' + esc(k.w || 'same name as the owner, no address or county on the case') + '</div>'
+               + (k.u ? '<div class="flinks" style="margin-top:6px"><a href="' + esc(k.u) + '" target="_blank" rel="noopener">CourtListener search</a></div>' : '')
+               + '<div style="display:flex;gap:6px;margin-top:8px">'
+               + '<button class="bkdec" data-c="' + esc(r.c) + '" data-n="' + esc(k.n) + '" data-d="not" '
+               + 'style="flex:1;min-width:0;min-height:44px;background:#132244;border:1px solid #2a3f6b;color:var(--ink);border-radius:10px">Not them</button>'
+               + '<button class="bkdec" data-c="' + esc(r.c) + '" data-n="' + esc(k.n) + '" data-d="is" '
+               + 'style="flex:1;min-width:0;min-height:44px;background:#132244;border:1px solid var(--gold);color:var(--gold);border-radius:10px">It\'s them</button>'
+               + '<button class="bkskip" data-c="' + esc(r.c) + '" data-n="' + esc(k.n) + '" '
+               + 'style="flex:0 0 auto;min-height:44px;padding:0 12px;background:#132244;border:1px solid #2a3f6b;color:var(--ink);border-radius:10px">Skip</button></div></div>';
+           }).join('')
+         + '</div>';
+  }).join('');
+  return head() + head_ + body + '<div class="sheetpad"></div>';
 }
 /* ══════════════ FIND A NUMBER (2026-10-22, Alejandro) ══════════════
    "all leads even ones with no phone numbers scraped throw them in ... call mode because then i
@@ -9007,6 +9140,7 @@ function pasteSave(r, raw){
 }
 function boardList(){
   if(BLANE === '__lk') return lookupList();
+  if(BLANE === '__bk') return bkrList();
   var k = BLANE, F = FUNNEL[k] || {t:k, ic:'', d:''}, rows = funnelRows(k);
   var head_ = '<div class="card"><b>' + F.ic + ' ' + esc(F.t) + ' &middot; ' + rows.length + '</b>'
             + '<div class="sub">' + esc(F.d) + '</div></div>';
@@ -12781,6 +12915,15 @@ function wire(){
   Array.prototype.forEach.call(document.querySelectorAll('.lane button[data-lk]'), function(b){
     b.onclick=function(){ if(BLANE === '__lk'){ _lkSaveState(); BLANE = null; i=0; render(); _lkSaveState(); return; }
       BLANE = '__lk'; i=0; render(); _lkScroll(true); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.lane button[data-bkr]'), function(b){
+    b.onclick=function(){ BLANE = (BLANE === '__bk') ? null : '__bk'; i=0; render(); try{ window.scrollTo(0, 0); }catch(e){} };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('button.bkdec'), function(b){
+    b.onclick = function(ev){ ev.stopPropagation(); bkrSave(b.getAttribute('data-c'), b.getAttribute('data-n'), b.getAttribute('data-d')); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('button.bkskip'), function(b){
+    b.onclick = function(ev){ ev.stopPropagation(); bkrSkip(b.getAttribute('data-c'), b.getAttribute('data-n')); };
   });
   Array.prototype.forEach.call(document.querySelectorAll('button.lkf'), function(b){
     b.onclick=function(){ var v = b.getAttribute('data-eq'); LKEQ = v === '1'; LKSALE = v === '2'; LK30 = v === '3'; LKSKIPPED = false; LKVACANT = false; LKSHOW = 200; render(); _lkSaveState(); };
