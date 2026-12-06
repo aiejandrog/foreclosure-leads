@@ -738,7 +738,50 @@ def refresh_owns_repo(runner, repo=HERE):
                 if os.path.exists(os.path.join(repo, 'refresh-running.flag')) else '')
 
 
+ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+_EXEC_STATE = None          # tests inject a fake SetThreadExecutionState here
+
+
+def _keep_awake(on):
+    """Hold (on=True) or drop (on=False) a system-required power request for this thread.
+
+    2026-12-06 audit: this laptop's only sleep state is S0 Modern Standby, and nothing in the refresh
+    asked Windows to stay up. The 12-06 run sat frozen in standby 05:24-10:51 inside [2d] comps (18
+    leads, billed 5h36m) and ~70 more minutes inside the LP chain; 12-02 ended 16:41 and 12-03 10:56
+    the same way, so every later step and the publish slid by hours. The main thread holds the
+    request for the whole wrapped run (it only waits on the child). It does NOT stop a closed lid or
+    the power button. DEALFLOW_NO_KEEPAWAKE=1 turns it off. Never raises."""
+    if on and os.environ.get('DEALFLOW_NO_KEEPAWAKE', '').strip() == '1':
+        return False
+    setter = _EXEC_STATE
+    if setter is None:
+        if os.name != 'nt':
+            return False
+        try:
+            import ctypes
+            setter = ctypes.windll.kernel32.SetThreadExecutionState
+            setter.argtypes = [ctypes.c_uint32]
+            setter.restype = ctypes.c_uint32
+        except Exception:
+            return False
+    try:
+        return bool(setter(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0)))
+    except Exception:
+        return False
+
+
 def run(runner, cmd, ttl=RUN_TTL, every=RUN_RENEW, poll=5.0):
+    held = _keep_awake(True)
+    if held:
+        _say('keep-awake ON for %s (system-required power request; a closed lid still sleeps).' % runner)
+    try:
+        return _run(runner, cmd, ttl=ttl, every=every, poll=poll)
+    finally:
+        if held:
+            _keep_awake(False)
+
+
+def _run(runner, cmd, ttl=RUN_TTL, every=RUN_RENEW, poll=5.0):
     # Wake often enough to renew on time and to notice a lapsed lease well inside it.
     poll = max(0.2, min(poll, every, ttl / 4.0))
     why = refresh_owns_repo(runner)
