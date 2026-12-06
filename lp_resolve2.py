@@ -187,6 +187,7 @@ def promote(row, folio, addr, city, zipc, why, owner=''):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--verbose', action='store_true', help='print every row still unresolved')
     args = ap.parse_args()
 
     data = json.load(open(ADDR, encoding='utf-8'))
@@ -313,7 +314,10 @@ def main():
                                         r['addr']))
             won += 1
             continue
-        print('  %-22s still unresolved (%s)' % (case, (legal or '')[:44]))
+        if args.verbose:
+            # 2026-12-06 audit: one line per miss was ~2,360 lines a night in leads-run.log for ~11
+            # HTTP calls and 4 wins; the count below says the same thing. --verbose brings it back.
+            print('  %-22s still unresolved (%s)' % (case, (legal or '')[:44]))
 
     print('\nresolved this pass: %d | still needing a human: %d' % (won, len(todo) - won))
     if args.dry_run:
