@@ -285,7 +285,7 @@ log = buf.getvalue()
 check('nightly log does not contain the token or an owner name',
       TOKEN not in log and 'GARCIA' not in log and '555-010' not in log, log)
 check('nightly pull succeeded', out.get('pull_ok') is True, out)
-filing_urls = [u for u, _h in stub.calls if q_of(u).get('court') == ['flsb']]
+filing_urls = [u for u, _h in stub.calls if '/search/' in u and q_of(u).get('court') == ['flsb']]
 check('the pull asks CourtListener for flsb filings', len(filing_urls) == 1, filing_urls[:1])
 check('every request used the Token header',
       all(h.get('Authorization') == 'Token ' + TOKEN for _u, h in stub.calls) and stub.calls)

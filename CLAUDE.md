@@ -443,8 +443,21 @@ spent day, not reset.
 double surnames, `LLC` / `TRUST` owners, and joint owners are all read. An exact open-case
 match in `flsb`, `flmb`, or `flnb` is a hard hold. The same name in another bankruptcy
 court, with no address or county on the hit, is only `possible`. Any weaker plausible
-match is a hold whose reason is `possible bankruptcy: <case number>` and is never
-auto-cleared. A closed case is not a hold. `DEALFLOW_DIR/bk_overrides.json` drops one
+match is a hold whose reason is `possible bankruptcy: <case number>`. A closed case is not a hold.
+
+**Possible-hold resolver (2026-12-06).** `resolve_possible()` runs inside every `bk_lookup.py` nightly
+run (no .bat change) and alone as `python bk_lookup.py --resolve-possible [--offline]`. It works one
+(lead, case) plausible pair at a time and only on evidence. Domicile (28 USC 1408, no network): a case
+in a non-Florida bankruptcy court clears when the lead's single person owner is homesteaded on the
+property or the roll mailing address is the property, and the case was filed at least 91 days after
+January 1 of the roll year (the roll says nothing about where the owner lived before that). A Florida
+mailing address that is not the property does not clear. Debtor address (CourtListener dockets +
+parties, inside the same budget, `BK_RESOLVE_MAX_REQ`, nightly share 10): a name-matched debtor at the
+property or mailing ZIP upgrades the pair to exact (`up: debtor-address`); a debtor elsewhere clears it
+under the same owner and window conditions; no party record leaves it held. Clears are written to
+`DEALFLOW_DIR/bk_overrides_auto.json` (reason per pair, rebuilt every run) and merged by
+`load_overrides()`; an auto clear stops applying if that row becomes exact. The resolver never writes
+`bk_overrides.json`. Debtor city/state/ZIP (no street) is cached in `DEALFLOW_DIR/bk_debtor_addr.json`. `DEALFLOW_DIR/bk_overrides.json` drops one
 bankruptcy case number for one lead id after a person has verified the false positive.
 Another lead on that case stays held. Dropping the only case still does not release a
 Broward or Palm Beach lead unless `DEALFLOW_BK_ALLOW_CL_CLEAR=1`.
