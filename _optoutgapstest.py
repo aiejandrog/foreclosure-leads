@@ -95,7 +95,7 @@ if m:
           'function dialTarget(){return "";} function hardSuppressed(){return "";} var r=null;'
           'var HELD=true; function textingHeld(){return HELD;} '
           'function textHoldWhy(){return HELD?"Texting is held: test":"";}'
-          'var h={c:"FAKE-2099-100003", num:"3055550103", h:""};'
+          'var h={c:"FAKE-2099-100003", num:"3055550103", h:""}; var _hs0 = h.h || hardSuppressed();'
           'var held=' + expr + '; HELD=false; var open=' + expr + ';'
           'console.log(JSON.stringify({held:held, open:open}));')
     v = node(js)

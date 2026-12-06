@@ -105,10 +105,14 @@ rec('an accepted ARV below the county value lowers it, as on the board',
     by['ARV-DN'].get('e') == 6.2, by['ARV-DN'].get('e'))
 os.environ['DEALFLOW_DILIGENCE_GATE'] = 'off'
 try:
-    kept = order([lead('SUNK-OFF', 20, eq=5, judg=380000, payoff=520000)])[1]
+    kept = order([lead('SUNK-OFF', 20, eq=5, judg=380000, payoff=760000)])[1]
+    # 2026-12-06: the floor uses the UNDERWATER gate's basis (county value / 0.70). A payoff 30% over
+    # the raw roll is under value / 0.70, so it is not floored; one far above it still is.
+    kept_lag = order([lead('SUNK-LAG', 20, eq=5, judg=380000, payoff=520000)])[1]
 finally:
     os.environ.pop('DEALFLOW_DILIGENCE_GATE', None)
 rec('with the diligence gate off, the -25 floor drops a lead sunk by interest', 'SUNK-OFF' not in kept, list(kept))
+rec('...but not one that is only under the raw roll (the gate basis is value / 0.70)', 'SUNK-LAG' in kept_lag, list(kept_lag))
 cov = call_mode.coverage_rows([lead('COV-JU', 20, eq=0, judg=0, ju=True),
                                lead('COV-PAY', 20, eq=25, judg=300000, payoff=340000)], set())
 cov = {r.get('c'): r for r in (cov[0] if isinstance(cov, tuple) else cov)}

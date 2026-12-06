@@ -65,7 +65,7 @@ pos = SRC[SRC.find('function _posSave('):SRC.find('function _navHasBack(')]
 for bad in ('saveNotes', 'queueSync', 'logOutcome', '_WORKED', 'notes[', 'dials', 'cooldown', 'supReason'):
     rec('position code never touches ' + bad, bad not in pos)
 
-HARNESS = r"""
+HARNESS = "var _wpWorkRelease = function(){}, _MOVE = 0, vmClose = function(){};\n" + r"""
 var STORE = {}, localStorage = {getItem:function(k){ return k in STORE ? STORE[k] : null; },
   setItem:function(k, v){ STORE[k] = String(v); }, removeItem:function(k){ delete STORE[k]; }};
 var location = {pathname:'/dealflow-board/call/index.html'};
