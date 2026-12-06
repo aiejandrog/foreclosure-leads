@@ -86,6 +86,7 @@ ENV_PASS = 'CLERKDEV_PASSWORD'
 ENV_EXPIRES = 'OR_DAILY_EXPIRES'
 # The month Alejandro bought. The FTP page's own date replaces this when it parses.
 DEFAULT_EXPIRES = '2026-10-26'
+EXPIRED_GRACE_DAYS = 3      # past the configured end by more than this: no sign-in attempt at all
 WARN_DAYS = 5
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/126.0 Safari/537.36')
@@ -1305,6 +1306,14 @@ def run(env, transport=None, data_dir=None, repo_dir=None, today=None, pause=2.0
     if not user or not password:
         status['gap'] = 'credentials not set'
         return finish(data_dir, repo, today, status, env)
+    if configured is not None and (today - configured).days > EXPIRED_GRACE_DAYS:
+        # 2026-12-06 audit: the subscription ended 2026-10-26 and this still signed in to the paid
+        # portal every night ("GAP login failed", 2+ minutes a night, 41 nights). Past the configured
+        # end date there is nothing to download, so do not sign in. Renewing = set OR_DAILY_EXPIRES.
+        status['gap'] = ('subscription ended %s - not signing in; after renewing set %s to the new date'
+                         % (configured.isoformat(), ENV_EXPIRES))
+        status['lapsed'] = True
+        return finish(data_dir, repo, today, status, env)
     client = Client(transport or RequestsTransport(), sleeper or time.sleep, pause)
     try:
         client.login(user, password)
@@ -1415,7 +1424,7 @@ def health_checks(status=None, today=None, env=None, path=None):
                     'balance dropped %s -> %s; ingest aborted' % (
                         status.get('units_before'), status.get('units_after'))))
     gap = status.get('gap') or ''
-    if gap and gap not in ('access lapsed', 'units dropped'):
+    if gap and gap not in ('access lapsed', 'units dropped') and not gap.startswith('subscription ended'):
         out.append(('WARN', 'official records daily',
                     'last run gap: %s (%s)' % (gap, status.get('ran') or '?')))
     if not out:

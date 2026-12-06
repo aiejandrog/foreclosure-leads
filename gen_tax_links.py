@@ -23,8 +23,20 @@ OUT   = os.path.join(HERE, 'tax_links.json')
 # Public search-only Algolia credentials lifted from the site's own public config (they are
 # shipped to every visitor's browser — not secrets). Index: Broward property-tax accounts.
 APPID, KEY, IDX = '0LWZO52LS2', 'c0745578b56854a1b90ed57b63fbf0ba', 'fl-broward.property_tax'
-API  = f'https://{APPID}-dsn.algolia.net/1/indexes/*/queries'
-HDR  = {'x-algolia-application-id': APPID, 'x-algolia-api-key': KEY}
+# The site rotates that public key (the pair above has answered 403 "Invalid Application-ID or API
+# key" since 2026-10-26). These env vars take the current pair without a code change: open the tax
+# portal in a real browser, DevTools > Network, any *-dsn.algolia.net request's two x-algolia headers.
+ENV_APPID, ENV_KEY = 'COUNTY_TAXES_ALGOLIA_APPID', 'COUNTY_TAXES_ALGOLIA_KEY'
+
+
+def _creds():
+    appid = (os.environ.get(ENV_APPID) or '').strip() or APPID
+    key = (os.environ.get(ENV_KEY) or '').strip() or KEY
+    return (f'https://{appid}-dsn.algolia.net/1/indexes/*/queries',
+            {'x-algolia-application-id': appid, 'x-algolia-api-key': key})
+
+
+API, HDR = _creds()
 BASE = 'https://county-taxes.net/broward/property-tax/'
 
 
@@ -72,6 +84,7 @@ def main(args=None):
         json.dump(cache, open(OUT, 'w', encoding='utf-8'), indent=0)
         return 0
 
+    api, hdr = _creds()
     ok = fail = api_fail = 0
     for i in range(0, len(todo), 20):            # Algolia multi-query: 20 folios per POST
         chunk = todo[i:i + 20]
@@ -79,7 +92,7 @@ def main(args=None):
                               'params': 'query=%s&hitsPerPage=2&clickAnalytics=false' % f}
                              for _, f in chunk]}
         try:
-            r = requests.post(API, headers=HDR, json=body, timeout=30)
+            r = requests.post(api, headers=hdr, json=body, timeout=30)
             data = r.json()
             results = data.get('results') or [] if isinstance(data, dict) else []
         except Exception as e:
@@ -94,6 +107,15 @@ def main(args=None):
             print(f'  !! Algolia returned {len(results)}/{len(chunk)} results: '
                   f'HTTP {getattr(r, "status_code", "?")} {str(msg)[:120]}')
             fail += short; api_fail += short
+            if getattr(r, 'status_code', 0) in (401, 403) and not results:
+                # A rejected KEY fails every batch the same way: asking twice more a night (every
+                # night since 10-26) proved nothing. Stop here and say what fixes it.
+                rest = len(todo) - (i + len(chunk))
+                fail += rest; api_fail += rest
+                print(f'  !! Algolia rejected the search key - {rest} remaining folio(s) not asked. '
+                      f'The site rotated its public key: set {ENV_APPID} / {ENV_KEY} to the pair '
+                      f'its tax portal sends now (browser DevTools > any *-dsn.algolia.net request).')
+                break
         for (case, folio), res in zip(chunk, results):
             got = ''
             for h in res.get('hits', []):

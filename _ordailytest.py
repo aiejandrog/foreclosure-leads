@@ -606,6 +606,28 @@ for rel in ('or_daily/or_daily.sqlite', 'dly_records_09252026.zip', 'or_daily.sq
 rc = subprocess.run(['git', 'check-ignore', '-q', '_ordailytest.py'], cwd=HERE).returncode
 check('the test itself is not gitignored', rc != 0, rc)
 
+# ---- past the configured end date: no sign-in at all (2026-12-06 audit) ------------------------
+with tempfile.TemporaryDirectory() as folder:
+    data = os.path.join(folder, 'data')
+    repo = os.path.join(folder, 'repo')
+    os.makedirs(repo)
+    env = dict(env_on(), **{daily.ENV_EXPIRES: '2026-09-01'})
+    gone = FakeClerk([])
+    rc, out = capture(['--enable'], env=env, transport=gone, data_dir=data, repo_dir=repo, today=TODAY)
+    st = json.load(open(os.path.join(data, 'status.json'), encoding='utf-8'))
+    check('expired subscription: exit 0', rc == 0, rc)
+    check('expired subscription: no request to the clerk at all', gone.calls == [], gone.calls)
+    check('expired subscription: gap names the renew lever',
+          st['gap'].startswith('subscription ended 2026-09-01') and daily.ENV_EXPIRES in st['gap']
+          and st['lapsed'] is True, st)
+    no_secret(out, 'expired log')
+    # within the grace window it still signs in (a renewal the page can prove)
+    env2 = dict(env_on(), **{daily.ENV_EXPIRES: '2026-09-24'})
+    near = FakeClerk([])
+    capture(['--enable'], env=env2, transport=near, data_dir=os.path.join(folder, 'd2'), repo_dir=repo,
+            today=TODAY)
+    check('inside the grace window it still signs in', len(near.calls) > 0, near.calls)
+
 print('\n%d failed' % len(FAIL))
 if FAIL:
     print('FAILED: ' + ', '.join(FAIL))
