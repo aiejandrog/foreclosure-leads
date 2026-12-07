@@ -508,6 +508,7 @@ SIT_TOPICS = {
               r"catch (it |them )?up|reinstat|get the money|pay it off", r"money is coming|refund|catching it up|reinstat|lending"),
     # 12-07: "I paid it", "we put the money together", "check is posting", "it was an error": the coach improvised court facts
     "paidoff": (r"\b(i|we|i'?ve|we'?ve|already) (already |just )?(paid|sent|mailed|wired)\b|paid (it|them|that|the (whole|full|back))|"
+                r"paid in full|got paid off|"
                 r"paid (it )?off|paying it off|put (the|all the) money together|check (is |was )?(posting|clearing|cashed|cleared)|"
                 r"(was|it'?s|that'?s) (an|a) (error|mistake)|caught (it )?up|we'?re current|i'?m current|reinstated|"
                 r"(i|we) sold (it|that|the house)|closed (two|a|last|on)|it'?s over|that'?s done|ya pagu[eé]|ya (se )?pag[oó]|"
@@ -642,6 +643,11 @@ _SIT_H = {k: re.compile(v[1] or v[0], re.I) for k, v in SIT_TOPICS.items()}
 # words match a live topic; a matching paragraph brings its bullets), groups (label paragraph plus its bullets,
 # picked by the label). topics: the live topics that pull in a "whole" section.
 PB_SIT = (
+    # 12-07 fix 2: the judges' best lines from the eval, distilled to one move per class, labels "Gold, ..." picked by
+    # PB_GROUPS below. It sits high in the note, so its pieces take the situational budget before the long sections.
+    # Its heading starts "jesse's own lines" too, so the live server from before this change reads it as groups and
+    # picks none of it (never core: the 5,600-token cap holds on the old code as well).
+    ("jesse's own lines, gold", "groups", ()),
     # 12-07: the expert move for every class the call corpus threw (paid already, hang up, wrong number, tenant,
     # probate, hostile, sarcasm, ...). Labels picked by PB_GROUPS below. Its heading also starts with "jesse's own
     # lines", so a server from before this change reads it as groups and picks none of it (never core).
@@ -708,6 +714,23 @@ PB_GROUPS = (
     (r"^they say it.s listed", ("realtor",)),
     (r"^they.re fed up", ("others", "repeat")),
     (r"^they say they.ll be fine", ("handled",)),
+    # 12-07 fix 2: "Expert moves by class" (the judges' gold lines), every label starts "Gold, "
+    (r"^gold, what can you do", ("value",)),
+    (r"^gold, they grill you", ("interrogate",)),
+    (r"^gold, how did you get", ("source",)),
+    (r"^gold, they don.t trust", ("scam",)),
+    (r"^gold, everybody calls", ("others",)),
+    (r"^gold, the bank", ("bank",)),
+    (r"^gold, they have a lawyer", ("attorney",)),
+    (r"^gold, filing bankruptcy", ("bankruptcy",)),
+    (r"^gold, a spouse", ("spouse", "proxy")),
+    (r"^gold, they already paid", ("paidoff",)),
+    (r"^gold, they.re driving", ("busy",)),
+    (r"^gold, selling is", ("offer", "realtor")),
+    (r"^gold, they ask what it costs", ("pay",)),
+    (r"^gold, they.re done", ("giveup",)),
+    (r"^gold, they say there.s no foreclosure", ("wronghouse",)),
+    (r"^gold, they want off", ("leaving",)),
 )
 # The code-side rule blocks that are situational too, and the topics that bring each one.
 AI_SIT_RULES = (
@@ -1229,6 +1252,85 @@ def one_question(line):
     return " ".join(keep)
 
 
+# ONE BREATH (12-07 fix 2). too_long was the judges' first tag on pass 2 (15 of 50): the cuts above only start past
+# forty-five words, and a four-sentence line of forty words still cannot be said in one breath. The line keeps at most
+# TWO sentences before its last one (the close or the question); a short beat ("Fair.", "Drive safe.", "Qué bueno.",
+# three words or fewer) at the front does not count. Whole sentences only: never a cut mid-clause. Which two stay:
+# the one that answers a cost question when they asked one, the one that names the five minutes with the senior
+# advisor when the close leans on it, then the sentence right before the close (it leads into it), then the first.
+_BREATH_SHORT = 3
+_BREATH_MONEY = re.compile(r"\bfree\b|up ?front|no cost|costs? nothing|gratis|adelantado|no le cuesta", re.I)
+_BREATH_FIVE = re.compile(r"five minutes|senior advis|cinco minutos|asesor", re.I)
+
+
+def _sentences(line):
+    return [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡\"'])", str(line or "").strip()) if x.strip()]
+
+
+def one_breath(line, cost_asked=False, keep=2):
+    """`line` with at most `keep` counted sentences before its last sentence (see above). Unchanged when it fits."""
+    sents = _sentences(line)
+    if len(sents) < 3:
+        return line
+    close, body = sents[-1], sents[:-1]
+    # a short money answer to a cost question ("And nothing is paid up front.") is a beat too: it never pushes out the
+    # line's pick-up of what they said
+    short = lambda s: len(s.split()) <= _BREATH_SHORT or (cost_asked and len(s.split()) <= 7 and _BREATH_MONEY.search(s))
+    counted = [i for i, s in enumerate(body) if not short(s)]
+    if len(counted) <= keep:
+        return line
+    pick = []
+
+    def take(i):
+        if i is not None and i not in pick and len(pick) < keep:
+            pick.append(i)
+    if cost_asked and not _BREATH_MONEY.search(close):
+        take(next((i for i in counted if _BREATH_MONEY.search(body[i])), None))
+    if _CLOSE_RX.search(close) and not _BREATH_FIVE.search(close):
+        take(next((i for i in reversed(counted) if _BREATH_FIVE.search(body[i])), None))
+    take(counted[-1])
+    take(counted[0])
+    first = counted[0]
+    out = [s for i, s in enumerate(body) if i in pick or (i < first and len(s.split()) <= _BREATH_SHORT)
+           or (i not in counted and cost_asked and _BREATH_MONEY.search(s))]
+    return " ".join(out + [close])
+
+
+def repair_clause(line, check, min_words=5):
+    """A line that broke a never-say or fact rule with the offending sentence (or comma clause) dropped, when what is
+    left passes `check` (a function line -> (rule, why)) and still ends on the close or a question; '' when it cannot be
+    repaired cleanly. 12-07 fix 2: pass 2's one blank was a "what can you do for me" line killed by the sale-date rule
+    over one clause; the rest of the line was the answer."""
+    sents = _sentences(line)
+    if not sents:
+        return ""
+    out, hit = [], False
+    for s in sents:
+        if not check(s)[0]:
+            out.append(s)
+            continue
+        hit = True
+        # first the comma clause that carries it (keeps the rest of the sentence), else the whole sentence goes
+        parts = re.split(r"[,;]\s+", s)
+        keep = [p for p in parts if not check(p)[0]] if len(parts) > 1 else []
+        if keep:
+            fixed = re.sub(r"^(?:or|and|but|so|y|o|pero)\s+", "", ", ".join(keep).strip(" ,;"), flags=re.I)
+            if not re.search(r"[.?!]$", fixed):
+                fixed += s[-1] if s[-1] in ".?!" else "."
+            fixed = fixed[:1].upper() + fixed[1:]
+            if len(fixed.split()) >= 3 and not check(fixed)[0]:
+                out.append(fixed)
+    cand = " ".join(out) if hit else ""          # no single sentence breaks it alone: no clean cut exists
+    if not cand or check(cand)[0] or len(cand.split()) < min_words:
+        return ""
+    if not (cand.rstrip().endswith("?") or _CLOSE_RX.search(cand)):
+        return ""                      # the ask was in the part that went (or there never was one): not a clean repair
+    rest = _sentences(cand)
+    if len(rest) < 2 and len(_CLOSE_RX.sub("", rest[0]).split()) < 6:
+        return ""                      # only the bare close is left: the answer went with the clause
+    return cand
+
+
 _TIME_ASK = re.compile(r"later today|first thing tomorrow|today or tomorrow|what time|tomorrow morning", re.I)
 
 
@@ -1534,13 +1636,16 @@ def plan_hint(last_said, given, when=""):
     used = " ".join(given).lower()
     clock = (" The sale is set " + when + ": say so, in those words, as the reason it cannot wait.") if when else ""
     if _AI_VALUE.search(last_said) and not re.search(r"ask the court for more time|close in cash|licensed lender", used, re.I):
-        return ("\n\nTHEY ASKED WHAT THEY GET. 'He lays out your options' is not an answer. Your SAY names TWO concrete "
-                "things the senior advisor does, picked to match what THIS homeowner said they want, from: asking the "
-                "court for more time; bringing a buyer who can close in cash before the sale date; replacing the loan "
-                "through a licensed lender; getting a modification resubmitted the right way; leaving on a date they "
-                "pick with money in hand. Say them plainly, as what he does, not as a promise. Then ask what time "
-                "today works. Under forty-five words." + clock +
-                " This overrides the one-thought rule for this line.")
+        # 12-07 fix 2: "before the sale date" in this list was the clause the sale-date rule blanked (pass 2 m108) on a
+        # call with no sale date; the dates now follow what is known. And one breath: the options in ONE sentence.
+        _before = "before the sale" if when else "before the case moves"
+        return ("\n\nTHEY ASKED WHAT THEY GET. 'He lays out your options' is not an answer, and a scheduling question "
+                "alone dodges it. Your SAY, one breath: a few words ('Fair question.'), then ONE sentence naming two or "
+                "three concrete things our senior advisor looks at, picked to match what THIS homeowner said they want, "
+                "from: asking the court for more time; a buyer who can close in cash " + _before + "; new terms with the "
+                "bank or a licensed lender; leaving on a date they pick with money in hand; and he shows which one fits "
+                "their case in five minutes. Say them as what he looks at, never as a promise. Then the two times. Under "
+                "thirty-five words." + clock + " This overrides the one-thought rule for this line.")
     if _AI_VALUE.search(last_said):
         return ("\n\nTHEY ASKED AGAIN WHAT THEY GET. Never say you do not offer anything. Your SAY: the ONE thing the "
                 "senior advisor does that fits what they said they want, in one plain sentence, in different words "
@@ -1550,12 +1655,17 @@ def plan_hint(last_said, given, when=""):
                 "again. Your SAY, in fresh words: pick up that they are busy in a few words, say why it cannot wait "
                 "in one plain sentence, then take the scheduling off them by asking what time they are done today so "
                 "the advisor calls them right then." + clock)
+    if _AI_BUSY.search(last_said) and re.search(r"driving|manejando|on the road|in the car|behind the wheel", last_said, re.I):
+        # 12-07 fix 2: a homeowner behind the wheel got the sale-takes-the-house reframe plus the sale timing: a fear dump.
+        return ("\n\nTHEY ARE DRIVING. One short line, twenty words or fewer, nothing to think about: 'Drive safe.' (or "
+                "'Maneje con cuidado.'), then ask what time today they are off the road or parked so our senior advisor "
+                "calls them for five minutes right then. No reason, no sale talk, no consequence, no second sentence.")
     if _AI_BUSY.search(last_said):
-        return ("\n\nBUSY / NO TIME. This is pushback, not a calendar problem. Your SAY is the short objection answer: "
-                "agree in a few words; then the reframe in one plain sentence (this takes five minutes, the sale "
-                "takes the house, or another day could be after the sale); then ask what time they are done today so "
-                "the advisor calls them right then. Under forty-five words." + clock + " Never ask whether it is "
-                "really the time, and never say they have nothing to lose.")
+        return ("\n\nBUSY / NO TIME. Respect it in a few words and turn it into a time, no speech: agree (it's only five "
+                "minutes); then ask what time they are done today so our senior advisor calls them right then. Under "
+                "twenty-five words." + (" The sale is set " + when + ": you may say that once, in those words, in a few "
+                "words, never as a threat." if when else "") + " Never say the sale takes the house, never ask whether it "
+                "is really the time, and never say they have nothing to lose.")
     for pat, fact, key in AI_PLAN_FACTS:
         if re.search(pat, last_said, re.I) and not re.search(key, used, re.I):
             return ("\n\nPLAN FACT FOR THIS LINE. The homeowner just named a plan. Your SAY, in the spoken 'Okay, so by "
@@ -1642,9 +1752,10 @@ EXPERT_HINTS = (
      "to happen with the house. Never quiz them ('do you know the date', 'did you know about it'). Under twenty-five "
      "words."),
     ("source", None,
-     "THEY ASKED HOW YOU GOT THEIR NUMBER OR WHO TOLD YOU. One plain line: the case is a public court record, and "
-     "that is the only reason you are calling. Nothing else about where the number came from. Then one question "
-     "about what they want to happen with the house. Under thirty words."),
+     "THEY ASKED HOW YOU GOT THEIR NUMBER OR WHO TOLD YOU. Answer exactly that, in one plain line: the case is a public "
+     "court record, and the number comes from public records and listings; that is the only reason you are calling. "
+     "Nothing more about it (no site names, no 'a list'). Then one question about what they want to happen with the "
+     "house, unless you already asked it on this call, then the two times. Under thirty words."),
     ("sendinfo", None,
      "THEY WANT IT MAILED OR EMAILED. Agree in a few words, and do not promise what you will send. Then one line: a "
      "letter can't look at their case or answer their questions, our senior advisor can, in five minutes. Then the "
@@ -1660,8 +1771,10 @@ EXPERT_HINTS = (
      "they asked that you know, a few words each, inventing nothing: your full name as you gave it in the intro (if "
      "you never said a last name, your first name and the company); Biscayne Solutions Group, an independent "
      "consulting company; licensed: you are consultants, not lawyers and not the bank, and you never claim a license. "
-     "Anything else (office, boss) they ask our senior advisor directly in the five minutes. Then the two times. Under "
-     "thirty-five words."),
+     "Anything else (office, boss) they ask our senior advisor directly in the five minutes. If they ask who the advisor "
+     "is or why you can't just tell them yourself: he's our senior advisor, he is the one who reads their actual case, "
+     "you just set up the call. Never re-introduce yourself when they asked about him. Then the two times. Under "
+     "thirty words."),
     ("proxy", None,
      "SOMEONE IS ANSWERING FOR THE OWNER (a son, a daughter, a spouse who handles it). Join them, never fight: they "
      "are right to protect them. Never ask for the owner's number again once refused. ONE question: are they the one "
@@ -1754,6 +1867,68 @@ _EXPERT_USED_MARK = {
     "fedup": r"repeat calls|sorry for (all )?the (calls|repeat)", "covered": r"worth knowing|what you'?ve got in the place",
     "listed": r"signed in writing|offer signed|isn'?t signed", "story": r"\Zx",
 }
+
+
+# WHICH MODEL (12-07 fix 2). The quality branch handed a hint to most moments, and "any hint -> fast model" sent
+# 38 of 50 eval lines to the fast model (main had 14 of 44); its lines judged 6.11 against Sonnet's 6.75, and the
+# classes that regressed were the hard ones (what can you do, already paid, a buying signal, scam, how did you get my
+# number, grilled). A hint is content, not judgment: the fast model now gets only the SIMPLE turns (a booking, a
+# day or a yes, the save-the-number step, busy or getting off the phone, stop, a grunt, "what?", the opener, a
+# tenant, mail it to me, a guarantee demand, the first plain "not interested" whose line code replaces). Anything
+# that touches a real objection goes to the judgment model, whatever hint rides with it.
+AI_HARD_TOPICS = ("attorney", "bank", "handled", "money", "paidoff", "pay", "spouse", "proxy", "deceased", "scam",
+                  "source", "others", "wronghouse", "postponed", "bankruptcy", "giveup", "notselling", "realtor", "offer",
+                  "business", "fear", "decide", "arelawyer", "hostile", "sarcasm", "repeat", "interrogate", "value",
+                  "howworks", "want", "unsure", "think", "lender")
+AI_FAST_EXPERTS = ("stop", "leaving", "confused", "silence", "tenant", "sendinfo", "promiseq")
+
+
+def hard_topics(last_said):
+    """The objection topics in the homeowner's last words that need the judgment model ([] for a simple turn)."""
+    t = str(last_said or "")
+    low = t.lower()
+    hit = [k for k in AI_HARD_TOPICS if _SIT_T[k].search(low)]
+    if "arelawyer" in hit and not re.search(r"\b(my|our|i have|we have|got) (a |an )?(lawyer|attorney)", low):
+        hit = [k for k in hit if k != "attorney"]
+    if _AI_PAYQ.search(t):
+        hit.append("payq")
+    if _AI_VALUE.search(t):
+        hit.append("valueq")
+    if _AI_FEDUP.search(t):
+        hit.append("fedup")
+    if len(t.split()) >= 40:
+        hit.append("story")
+    if len(set(SIT_FAMILY[k] for k in SIT_FAMILY if _SIT_T[k].search(low))) >= 2:
+        hit.append("stacked")
+    return sorted(set(hit))
+
+
+def fast_simple(last_said, given, booked=False, num_only=False, expert="", challenge=False):
+    """Why this turn may go to the fast model ('book', 'num', 'expert:<name>', 'busy', 'opener', 'challenge'), or ''
+    when it needs the judgment model. Pure: no model call (route_offline in the eval kit runs it on every moment)."""
+    if challenge:
+        return "challenge"                 # the first plain "not interested": code replaces the line anyway
+    if hard_topics(last_said):
+        return ""
+    if booked:
+        return "book"
+    if num_only:
+        return "num"
+    if expert in AI_FAST_EXPERTS:
+        return "expert:" + expert
+    if expert:
+        return ""
+    if _AI_BUSY.search(last_said) or _SIT_T["busy"].search(str(last_said or "").lower()):
+        return "busy"
+    low = str(last_said or "").lower()
+    for k in ("stop", "wrongnum", "time"):
+        if _SIT_T[k].search(low):
+            return "topic:" + k
+    if len(low.split()) <= 6 and (_SIT_T["yes"].search(low) or _SIT_T["no"].search(low)):
+        return "short_yes_no"
+    if not given:
+        return "opener"
+    return ""
 
 
 # SAYING THE SAME THING AGAIN. Call 11-16 18:41, his words: "it starts repeating the same shit, use
@@ -1870,9 +2045,25 @@ def variety_note(prior):
 # have no money to pay you", and the model invented an answer three times ("the licensed lender or
 # attorney who does the work pays us a referral"). Nobody told it that. What it may say is what
 # Alejandro said on the call himself.
+# 12-07 fix 2: "(no|any|the) money" heard a homeowner saying they had raised the money to pay it off as a pay question,
+# and a bare "fees" heard their own realtor's fee terms the same way: the pay answer rode and code glued
+# "The five minutes is free, nothing up front" onto a paid-off line. A fee is ours only when it is put to us (you,
+# your, y'all, or a question).
+_FEE_US = r"\bfees?\b(?=[^\n]*(?:\byou\b|\byour\b|y'?all|\?))|(?:\byou\b|\byour\b|y'?all)[^\n]*\bfees?\b"
 _AI_PAYQ = re.compile(r"work(s|ing)? for free|for free|get paid|up ?front|what do you (guys )?get|what.?s in it for you|the catch|"
-                      r"can.?t (afford|pay)|(no|any|the) (funds|money)|pay (you|your|for)|how much (do|does|is)|your fee|"
-                      r"cost me|charge|\bfees?\b|the last (money|of (our|my) money)|no money (left|at all)|(we|i) (are|am|'?re|'?m) broke", re.I)
+                      r"can.?t (afford|pay)|(no|any) (funds|money) (left|at all|to pay)|(don'?t|do not) have (any |the )?(funds|money)|"
+                      r"pay (you|your)|how much (do|does|is|will|would)\b(?! (the|my|our) (house|home|place|property))|your fee|"
+                      r"cost me|charge|" + _FEE_US + r"|the last (money|of (our|my) money)|no money (left|at all)|"
+                      r"(we|i) (are|am|'?re|'?m) broke", re.I)
+# ASKED ABOUT OUR COST (12-07 fix 2). Only this puts "the five minutes is free, nothing up front" into the line in code.
+# Hardship ("we gave the last money to the lawyer", "we're broke") still gets the pay answer in the prompt, but the
+# model words it; nothing is glued onto the front of a line where nobody asked a cost question.
+_AI_COSTQ = re.compile(r"work(s|ing)? for free|for free|get paid|up ?front|what do you (guys )?get|what.?s in it for you|the catch|"
+                       r"pay (you|your)|how much (do|does|is|will|would)\b(?! (the|my|our) (house|home|place|property))[^.?!]{0,30}"
+                       r"\b(you|it|this|he|that|cost|charge)|your fee|"
+                       r"cost (me|anything|money)|\bcharge|" + _FEE_US + r"|is (this|it|that) free|"
+                       r"(have|need) to pay (you|for (this|that|it)|anything)|cobra|cu[aá]nto (me )?(cuesta|cobra)|gratis|"
+                       r"adelantado|can.?t (afford|pay) (you|your|a fee|anyone|anybody|for (this|that|it))", re.I)
 _AI_PAYLIE = re.compile(r"referral|pays? us|paid by|commission|kickback|we (only )?get paid|gets? paid (when|if|unless|by)|"
                         r"doesn.?t get paid|don.?t get paid|our cut|we make (our )?money|lender pays|attorney pays", re.I)
 # 12-07 pass 1: the old answer handed over five facts and the line said all five (four or five sentences, 60+ words),
@@ -2253,9 +2444,19 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     def done(res):
         # The last gate: a line that reached here through a later re-ask (too long, weak, repeat, fold) is
         # checked against the never-say rules too. No budget for another ask at this point: it is dropped.
+        if res and res.get("line") and res.get("type") not in ("stop", "time") and not res.get("vm"):
+            _b = one_breath(res["line"], cost_asked=bool(_AI_COSTQ.search(last_said)))
+            if _b != res["line"]:
+                res["line"] = _b
+                st["breath"] = 1
         if res and res.get("line"):
             rule = check(res["line"])[0]
-            if rule:
+            _rep = repair_clause(res["line"], check) if rule else ""
+            if _rep:
+                _never_log(rule, "repaired")
+                res["line"] = _rep
+                st["clausefix"] = rule
+            elif rule:
                 _never_log(rule, "dropped")
                 st["why"] = "never:" + rule
                 res = {}
@@ -2332,7 +2533,8 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
             system += "\nWrite the SAY line in Spanish."
         # 12-07 pass 1: "no money left, it all went to the lawyer" got the attorney beats and no word about cost.
         # A money question is answered first, so no plan fact or attorney beat rides with it.
-        _ph = mate_hint(last_said, _given) or _xhint or \
+        _mh = mate_hint(last_said, _given)
+        _ph = _mh or _xhint or \
             ("" if _AI_PAYQ.search(last_said) else plan_hint(last_said, prior + [shown], when))
         _hint = _ph or wit_hint(last_said, _given)
         _nn, _only = num_note(last_said, _given)
@@ -2340,8 +2542,14 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         system += _hint
         if _AI_PAYQ.search(last_said):
             system += AI_PAY_ANSWER
-        if AI_FAST_MODEL and (_hint or _AI_PAYQ.search(last_said) or _AI_NOTINT.search(last_said)):
-            use["model"] = AI_FAST_MODEL            # the content is handed over; the fast model says it
+        _simple = fast_simple(last_said, _given, booked=bool(_mh), num_only=_only, expert=_xname,
+                              challenge=bool(_AI_NOTINT.search(last_said) and not _AI_STOP.search(said)
+                                             and not _AI_FEDUP.search(last_said)
+                                             and not any(_AI_CHALLENGED.search(x or "") for x in prior + [shown])))
+        st["lane"] = "fast" if (AI_FAST_MODEL and _simple) else "main"
+        st["lane_why"] = _simple or ("hard:" + ",".join(hard_topics(last_said))[:80] if hard_topics(last_said) else "no_simple")
+        if AI_FAST_MODEL and _simple:
+            use["model"] = AI_FAST_MODEL            # a simple turn: the content is handed over; the fast model says it
     res = ask(system)
     # A FIGURE IN DIGITS. Asked once more with the rule spelled out, instead of leaving the box empty.
     if not res and st["why"] == "digits":
@@ -2369,9 +2577,18 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         if rule and rule != "pay":
             r2 = reask("\n\nYour last answer could not be shown because " + why + " Write the line again without "
                        "that, same point, same ask.")
+            # 12-07 fix 2: no clean re-ask (no budget, or it broke a rule too): drop the offending clause instead of
+            # blanking the box, when what is left still answers and still asks.
+            _clean2 = bool(r2 and r2.get("line") and not check(r2["line"])[0])
+            _rep = "" if _clean2 else ((r2 and r2.get("line") and repair_clause(r2["line"], check))
+                                       or repair_clause(res["line"], check))
             if r2 and r2.get("line") and not check(r2["line"])[0]:
                 _never_log(rule, "fixed")
                 res = r2
+            elif _rep:
+                _never_log(rule, "repaired")
+                res["line"] = _rep
+                st["clausefix"] = rule
             else:
                 _never_log(rule, "dropped")
                 st["why"] = "never:" + rule
@@ -2437,7 +2654,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     # THE MONEY QUESTION IS ANSWERED, in code (12-07 fix round spot check): with a buying signal in the same breath
     # (a fee question riding on "we want it sold") the model followed the close and dropped the money; and
     # it opened "you're right, nobody works for free" to people who never said free. No model call either way.
-    if res and res.get("line") and res.get("type") != "stop" and _AI_PAYQ.search(last_said):
+    if res and res.get("line") and res.get("type") != "stop" and _AI_COSTQ.search(last_said):
         _l = res["line"]
         if not re.search(r"\bfree\b", last_said, re.I) and not _es:
             _l2 = re.sub(r"^\s*(?:okay,?\s+)?(?:you['’]re|you are) right,?\s+(?:that\s+)?nobody works for free[.,;!]?\s*", "", _l,
@@ -2449,8 +2666,17 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
             if _l.startswith(_fm):           # the five-minutes line was just put in front: say it once, with the money
                 _l = _fm[:-2] + (", gratis, nada por adelantado. " if _es else ", free, nothing up front. ") + _l[len(_fm):]
             else:
-                _l = ("Los cinco minutos son gratis, nada por adelantado. " if _es else
-                      "The five minutes is free, nothing up front. ") + _l
+                # 12-07 fix 2: glued on the FRONT it pushed out the line's own pick-up of their words ("selling is the
+                # plan, got it"). It goes after that first sentence now, short, and says "five minutes" only when the
+                # line does not say it already.
+                _five = bool(re.search(r"five minutes|cinco minutos", _l, re.I))
+                _money = (("Y no se paga nada por adelantado." if _five else "Los cinco minutos son gratis, nada por adelantado.")
+                          if _es else ("And nothing is paid up front." if _five else "The five minutes is free, nothing up front."))
+                _ss = _sentences(_l)
+                if len(_ss) >= 2 and len(_ss[0].split()) <= 14 and not _ss[0].rstrip().endswith("?"):
+                    _l = " ".join([_ss[0], _money] + _ss[1:])
+                else:
+                    _l = _money + " " + _l
             st["payfirst"] = 1
         res["line"] = _l
     # THE CHALLENGE, guaranteed (Alex, 11-16: "why didn't you ask, so you're not interested in saving
