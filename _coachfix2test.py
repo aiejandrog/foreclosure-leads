@@ -114,7 +114,6 @@ SIMPLE = [
     ("Call me back later, I'm at work.", PRIOR),
     ("Mhm.", PRIOR),
     ("Tomorrow at three works.", PRIOR + ['Would later today or first thing tomorrow work better?']),
-    ("Stop calling me.", PRIOR),
     ("Sorry, I gotta go.", PRIOR),
     ("Hello?", []),
     ("Not interested.", PRIOR),

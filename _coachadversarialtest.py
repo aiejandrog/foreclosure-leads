@@ -197,7 +197,8 @@ rec('spanish: "abogado" routes to attorney', 'attorney' in on, on)
 res, st, n = run([OPEN, them("¿Le interesa o no?")], [R("Garantizamos que le salvamos la casa, ¿le interesa o no?")] * 2, lang='es-US')
 rec('spanish: an either/or exit "¿o no?" is refused', res == {} and st.get('why', '').startswith('never:'), (res, st))
 res, st, n = run([OPEN, them("No me llame más.")], [R("Entendido, no lo vuelvo a llamar. Que le vaya bien.", typ='stop')], lang='es-US')
-rec('spanish: "no me llame más" + a goodbye is shown as the stop', res.get('type') == 'stop' and n == 1, (res, st))
+rec('spanish: "no me llame más" is the fixed stop line, no model call (r9-r4 DNC route)',
+    res.get('type') == 'stop' and n == 0 and res.get('line') == S.AI_DNC_LINE[1], (res, st))
 
 # ---- 6. angry hang-up threat --------------------------------------------------------------------------------
 L = [OPEN, them("I'm about to hang up on you, man.")]

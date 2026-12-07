@@ -343,7 +343,7 @@ with tempfile.TemporaryDirectory() as d:
         chk(j6.get('type') == 'objection' and 'off the list' not in j6.get('line', ''), 'a plain no is never a stop request: %s' % j6)
         n1 = len(AI['seen']); AI['reply'] = 'HEARD: stop calling me\nTYPE: stop\nSTEP: close\nSAY: You got it, you are off the list. Take care.'
         j7 = suggest([{'spk': '', 'text': 'Stop calling me, take me off your list.'}])[1]
-        chk(j7.get('type') == 'stop' and 'off the list' in j7.get('line', '') and len(AI['seen']) == n1 + 1, 'a real stop request is honored at once: %s' % j7)
+        chk(j7.get('type') == 'stop' and 'off our list' in j7.get('line', '') and len(AI['seen']) == n1, 'a real stop request is honored at once, fixed line, no model call (r9-r4): %s' % j7)
         # The challenge: the first "not interested" of a call gets his question, whatever the model wrote.
         AI['reply'] = work
         j8 = suggest(no)[1]

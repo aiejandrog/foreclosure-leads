@@ -146,7 +146,7 @@ try:
 except Exception as _e:
     _r = {'err': str(_e)}
 S._ai_post, S.venice_key = _ok, _okey
-rec("'deje de llamarme' + 'Lo dejo tranquilo' is shown as a stop, not re-asked",
-    len(_calls) == 1 and _r.get('type') == 'stop' and 'tranquilo' in _r.get('line', ''), (_calls, _r))
+rec("'deje de llamarme' is the fixed Spanish stop line, no model call, not re-asked (r9-r4 DNC route)",
+    len(_calls) == 0 and _r.get('type') == 'stop' and _r.get('line') == S.AI_DNC_LINE[1], (_calls, _r))
 print('\n%d failure(s)' % len(FAILS) if FAILS else '\nall passed')
 sys.exit(1 if FAILS else 0)
