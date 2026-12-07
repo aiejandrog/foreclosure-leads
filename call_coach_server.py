@@ -2408,6 +2408,197 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     return done(res)
 
 
+# KEEP-ALIVE (12-07). urllib opened a new TCP + TLS connection to Venice for every try: measured from this
+# laptop, about a hundred milliseconds per request (fresh urllib GET 179 ms vs 78 ms on a kept connection).
+# One small pool of http.client connections is reused instead, opened ahead of time (server start, the call's
+# session start, and a warmer while a call is live) so the first line of a call does not pay the handshake
+# either. Opening a connection sends no request and costs nothing. A kept connection the far end has quietly
+# closed fails on send or on the status line; that is retried once at once on a fresh connection, without
+# using up one of _ai_post's two tries. COACH_AI_KEEPALIVE=0 goes back to urllib. When urlopen has been
+# replaced (the test suites fake the model that way) or a system proxy is set, urllib is used as before.
+import http.client  # noqa: E402
+
+AI_KEEPALIVE = os.environ.get("COACH_AI_KEEPALIVE", "1") != "0"
+# A connection that has carried a request was still good after 180 s idle (measured 12-07); 120 s leaves margin.
+AI_POOL_IDLE = float(os.environ.get("COACH_AI_POOL_IDLE", "120"))  # seconds a kept connection is trusted idle
+_URLOPEN0 = urllib.request.urlopen
+
+
+class _Pool:
+    """Idle keep-alive connections to one host. Thread-safe; at most `cap` are kept."""
+    def __init__(self, url, cap=3):
+        u = urlparse(url)
+        self.https = u.scheme == "https"
+        self.host = u.hostname or ""
+        self.port = u.port or (443 if self.https else 80)
+        self.path = (u.path or "/") + (("?" + u.query) if u.query else "")
+        self.cap = cap
+        self.idle = []                   # [(conn, last_used_monotonic)]
+        self.lock = threading.Lock()
+        self.opened = 0                  # connections opened (tests and the warm log read it)
+        self.warmed = 0
+        base = u.path or "/"
+        self.warm_path = os.environ.get("COACH_AI_WARM_PATH") or (
+            base[:-len("/chat/completions")] + "/models/traits" if base.endswith("/chat/completions") else "")
+        self.last_use = 0.0
+
+    def _new(self, timeout):
+        cls = http.client.HTTPSConnection if self.https else http.client.HTTPConnection
+        c = cls(self.host, self.port, timeout=timeout)
+        c.connect()
+        self.opened += 1
+        return c
+
+    def take(self, timeout):
+        """(conn, reused). Drops idle ones past AI_POOL_IDLE."""
+        now = time.monotonic()
+        with self.lock:
+            while self.idle:
+                c, at = self.idle.pop()
+                if now - at <= AI_POOL_IDLE and c.sock is not None:
+                    c.timeout = timeout
+                    try:
+                        c.sock.settimeout(timeout)
+                    except OSError:
+                        c.close()
+                        continue
+                    return c, True
+                c.close()
+        return self._new(timeout), False
+
+    def give(self, c):
+        with self.lock:
+            if len(self.idle) < self.cap and c.sock is not None:
+                self.idle.append((c, time.monotonic()))
+                return
+        c.close()
+
+    def warm(self, timeout=5.0):
+        """Make sure one fresh idle connection is waiting. No request is sent. Never raises."""
+        now = time.monotonic()
+        try:
+            with self.lock:
+                keep = [(c, at) for c, at in self.idle if now - at <= AI_POOL_IDLE * 0.6 and c.sock is not None]
+                for c, at in self.idle:
+                    if (c, at) not in keep:
+                        c.close()
+                self.idle = keep
+                if keep:
+                    return False
+            if not self.warm_path:
+                return False
+            c = self._new(timeout)
+            # A connection that has carried no request is dropped by Venice's edge within about fifteen seconds
+            # (measured 12-07: fine at 8 s, gone at 15 s); one that has carried one stays up past a minute. So the
+            # warm-up sends one tiny public GET (the model traits list, a few hundred bytes, no key, not billed).
+            c.request("GET", self.warm_path, headers={"Connection": "keep-alive"})
+            r = c.getresponse()
+            r.read()
+            if r.will_close:
+                c.close()
+                return False
+            self.give(c)
+            self.warmed += 1
+            return True
+        except Exception:
+            return False
+
+
+_POOL = None
+_POOL_LOCK = threading.Lock()
+
+
+def _pool():
+    """The pool for AI_URL, or None when keep-alive does not apply (off, urlopen faked, proxy set)."""
+    global _POOL
+    if not AI_KEEPALIVE or urllib.request.urlopen is not _URLOPEN0:
+        return None
+    try:
+        px = urllib.request.getproxies()
+    except Exception:
+        px = {}
+    if px.get("https" if AI_URL.startswith("https") else "http"):
+        return None
+    with _POOL_LOCK:
+        if _POOL is None or _POOL.url != AI_URL:
+            _POOL = _Pool(AI_URL)
+            _POOL.url = AI_URL
+        return _POOL
+
+
+def ai_warm():
+    """Open a connection to the model ahead of the next line, in the background. Never raises, never blocks."""
+    p = _pool()
+    if p is not None:
+        p.last_use = time.monotonic()               # a call is live: the warmer keeps it warm from here
+        threading.Thread(target=p.warm, daemon=True).start()
+
+
+def _warmer(stop=None):
+    """While a call is live (a line asked in the last ten minutes) keep one fresh connection waiting."""
+    while not (stop and stop.is_set()):
+        time.sleep(max(5.0, AI_POOL_IDLE * 0.5))
+        p = _POOL
+        if p is not None and time.monotonic() - p.last_use < 600:
+            p.warm()
+
+
+class _Resp:
+    """What _ai_post reads from a pooled reply: .read() of a whole body."""
+    def __init__(self, raw):
+        self.raw = raw
+
+    def read(self):
+        return self.raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _ai_open(data, key, timeout):
+    """POST data to AI_URL; a reply object with .read(). Raises like urlopen (HTTPError on a non-2xx status,
+    socket.timeout, OSError) so _ai_post's error codes mean the same thing on both paths."""
+    p = _pool()
+    if p is None:
+        req = urllib.request.Request(AI_URL, data=data,
+                                     headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        return urllib.request.urlopen(req, timeout=timeout)
+    hdr = {"Authorization": "Bearer " + key, "Content-Type": "application/json", "Connection": "keep-alive",
+           "Content-Length": str(len(data))}
+    p.last_use = time.monotonic()
+    for fresh_try in range(2):
+        try:
+            c, reused = p.take(timeout)
+        except (socket.timeout, TimeoutError):
+            raise
+        except OSError as e:
+            raise urllib.error.URLError(e)          # refused / unreachable: "conn", as on the urllib path
+        try:
+            c.request("POST", p.path, body=data, headers=hdr)
+            r = c.getresponse()
+            raw = r.read()
+        except (http.client.RemoteDisconnected, http.client.BadStatusLine, ConnectionResetError,
+                ConnectionAbortedError, BrokenPipeError) as e:
+            c.close()
+            if reused and fresh_try == 0:
+                continue                 # the far end closed a kept connection: once more, fresh, at once
+            raise urllib.error.URLError(e)
+        except BaseException:
+            c.close()
+            raise
+        if r.getheader("connection", "").lower() == "close" or r.will_close:
+            c.close()
+        else:
+            p.give(c)
+        if not 200 <= r.status < 300:
+            raise urllib.error.HTTPError(AI_URL, r.status, r.reason, r.headers, None)
+        return _Resp(raw)
+    raise urllib.error.URLError("closed")
+
+
 def _ai_post(body, key, st):
     """POST one request to the model; the reply text, or '' after at most two tries inside st's deadline.
     A failure is recorded in st["err"] (timeout, http429, conn, badjson, ...) instead of vanishing: before
@@ -2420,10 +2611,8 @@ def _ai_post(body, key, st):
             break
         st["tries"] += 1
         try:
-            req = urllib.request.Request(AI_URL, data=data,
-                                         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
             t0 = time.monotonic()
-            with urllib.request.urlopen(req, timeout=min(AI_TIMEOUT, rem)) as r:
+            with _ai_open(data, key, min(AI_TIMEOUT, rem)) as r:
                 st["ttfb"] = int((time.monotonic() - t0) * 1000)      # headers back: the model has finished (no stream)
                 j = json.loads(r.read().decode("utf-8"))
             st["total"] = int((time.monotonic() - t0) * 1000)
@@ -3281,6 +3470,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/session/start":
             meta = self._json_body()
             sid = new_session(meta)
+            if venice_key():
+                ai_warm()                           # a call is starting: have a connection open before its first line
             return self._send(200, {"session_id": sid, "dir": os.path.join(SESSIONS, sid)})
 
         # /api/session/<sid>/<verb>
@@ -3326,6 +3517,9 @@ def main():
         print(" WARNING: leads_final.json missing or empty -- lead lookup is off.")
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
+    if venice_key():
+        ai_warm()                                   # the first line of the day skips the TLS handshake
+        threading.Thread(target=_warmer, daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
