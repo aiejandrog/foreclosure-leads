@@ -1593,6 +1593,17 @@ function pushFinal(text,spk,dgSpk,canJoin){
    turn is over. If they keep talking while the model thinks, the answer is thrown away and asked
    again with the rest of what they said, so an early guess is never shown. */
 var AI_PAUSE=800, AI_HOLD=7000, AI_GAP=2500;
+/* END OF TURN, SOONER (12-07). Most of the wait between their last word and the line was the page itself: the
+   real calls show about 0.9 s from the last word to the ask and 1.0 s for the answer. When Deepgram itself says
+   the speaker stopped (speech_final) on a piece that ends a sentence, the turn is over with far better odds than a
+   plain pause, so the ask goes out after AI_PAUSE_END instead of AI_PAUSE. Any word after that mark (an interim
+   or a final) moves S.fc.lastWord past it and the normal pause is back. The one-request-at-a-time, AI_GAP and
+   talked-over rules are unchanged, so this can never send two asks for one turn. */
+var AI_PAUSE_END=400;
+function aiEndMark(j, txt, them){
+  if(j&&j.speech_final&&them&&/[.?!]["”']?\s*$/.test(String(txt||''))) S.ai.endAt=now();
+}
+function aiPause(){ return (S.ai.endAt&&S.ai.endAt>=(S.fc.lastWord||0))?AI_PAUSE_END:AI_PAUSE; }
 function aiAsk(){
   if(S.plain||!S.sid) return;
   clearTimeout(S.ai.t);
@@ -1628,7 +1639,8 @@ function useMicCoach(){
 }
 function aiCheck(){
   var t=now(), quiet=t-(S.fc.lastWord||0), held=t-(S.ai.shownAt||0);
-  if(quiet<AI_PAUSE){ S.ai.t=setTimeout(aiCheck, AI_PAUSE-quiet+30); return; }
+  var _pz=aiPause();
+  if(quiet<_pz){ S.ai.t=setTimeout(aiCheck, _pz-quiet+30); return; }
   if(S.ai.line&&held<AI_HOLD){ S.ai.t=setTimeout(aiCheck, AI_HOLD-held+50); return; }
   /* COST AND NOISE. Call 11-16 19:47 made 123 model requests to show 6 lines: every breath in a
      sentence sent one, and each was thrown away when the talking went on. No more than one request
@@ -1881,6 +1893,7 @@ function dgMessage(j){
   if(j.is_final){
     S.interim='';
     pushFinal(txt, '', 'm', true);
+    aiEndMark(j, txt, true);
     /* Deepgram cuts a sentence wherever you breathe. A piece with no full stop stays open, and
        the next piece joins its line. */
     S.dgOpen=/[.?!]$/.test(txt)?null:{i:S.lines.length-1, spk:'m', at:now()};
@@ -1901,6 +1914,7 @@ function dgTwoMessage(j, txt){
     S.interim='';
     if(ch===1) S.dgThem.push({at:t, text:txt, fin:true});
     pushFinal(txt, tag, 'c'+ch, true);
+    aiEndMark(j, txt, ch===1);
     if(ch===0&&!S.lines.some(function(l){ return l.dg==='c1'; })
        &&S.lines.filter(function(l){ return l.dg==='c0'; }).length>=3){
       $('aistatus').textContent='Only your microphone is reaching the coach. The shared laptop audio has no prospect speech. Check Phone Link audio, or use the speakerphone microphone.';

@@ -229,7 +229,7 @@ OKBK = ("Chapter thirteen pauses it, and about seven in ten who file end up back
         "Would later today or first thing tomorrow work better?")
 L = [OPEN, them("My lawyer says chapter 13 would handle it.")]   # not filed: a filed one ends the call (r5)
 res, st, n = run(L, [R("You should file chapter 7 instead."), R(OKBK)])
-rec('bankruptcy: legal advice ("you should file") refused, re-ask shown', res.get('line') == OKBK and n == 2, (res, st))
+rec('bankruptcy: legal advice ("you should file") refused, re-ask shown (12-07: the five minutes may be named first)', res.get('line', '').endswith(OKBK) and n == 2, (res, st))
 res, st, n = run(L, [R("I'd recommend you file again.")] * 2)
 rec('bankruptcy: "I\'d recommend you file" refused', res == {} and st.get('why') == 'never:legal_advice', (res, st))
 
