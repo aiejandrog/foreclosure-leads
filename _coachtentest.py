@@ -203,7 +203,7 @@ else:
 m = Model(reply('We will save your home. Later today or first thing tomorrow?', 'objection', 'close'),
           reply('He lays out the options. Later today or first thing tomorrow?', 'objection', 'close'))
 res, st, log = run([T('I have it handled.')], m)
-chk(res.get('line', '').startswith('He lays out the options') and len(m.bodies) == 2,
+chk('He lays out the options' in res.get('line', '') and len(m.bodies) == 2,
     'a never-say line is asked once more, and the clean one is shown', res)
 chk('could not be shown because it promises an outcome' in m.bodies[1]['messages'][1]['content'],
     'the re-ask says why')

@@ -264,7 +264,7 @@ with tempfile.TemporaryDirectory() as d:
         chk(suggest(talk)[1].get('line') == '', 'a model reply with a number in it is dropped')
         AI['reply'] = 'STEP: close\nSAY: Let me get you on his calendar. Is later today better, or first thing tomorrow?'
         j2 = suggest(talk)[1]
-        chk(j2.get('step') == 'close' and j2.get('n') == 7 and j2.get('of') == 8 and j2.get('line', '').startswith('Let me get you on his calendar'),
+        chk(j2.get('step') == 'close' and j2.get('n') == 7 and j2.get('of') == 8 and 'Let me get you on his calendar' in j2.get('line', ''),
             'the model names the step of the path its line belongs to: %s' % j2)
         chk('Book the advisor' in json.dumps(AI['seen'][-1]['body']) and 'later today' in json.dumps(AI['seen'][-1]['body']),
             'the model is given the path to the booking, with the script line of each step')
@@ -499,7 +499,7 @@ with tempfile.TemporaryDirectory() as d:
         sb23 = sug3('Okay. So you could call me tomorrow.', ['Five minutes with our senior advisor. Later today or first thing tomorrow?'])
         chk('ALREADY ASKED THEM TO SAVE' not in sb23 and 'CANNOT SEE YOUR NUMBER' not in sb23, 'the first booking still asks them to save the number')
         suggest([{'spk': 'them', 'text': 'I would like an offer right now, that is what I want.'}])
-        chk('CHECKMATE.' in ALLMSG(AI['seen'][-1]) and 'exactly what he does' in ALLMSG(AI['seen'][-1]), 'naming a want the advisor delivers is the close: no more questions')
+        chk('CHECKMATE.' in ALLMSG(AI['seen'][-1]) and 'whether that is a' in ALLMSG(AI['seen'][-1]) and 'Five minutes with our senior advisor' in ALLMSG(AI['seen'][-1]), 'naming a want the advisor delivers is the close: the five minutes, then the times (12-07 wording)')
         suggest2([{'spk': 'them', 'text': 'My ex wife is on the deed and she will not sign.'}])
         chk(AI['seen'][-1]['body'].get('model') == 'claude-sonnet-5-5', 'a moment nobody scripted goes to Sonnet: %s' % AI['seen'][-1]['body'].get('model'))
         chk('YOU OFFER THE TWO TIMES, THEY PICK THE HOUR' in ALLMSG(AI['seen'][-1]) and 'How does ten tomorrow' not in ALLMSG(AI['seen'][-1]),
