@@ -3609,6 +3609,126 @@ def search_leads(q, limit=10):
     return hits
 
 
+# FIND THE PROSPECT FROM THE CALL ITSELF (Alex, 12-07: "coach should try to find the prospect I'm talking to as I
+# mention their name and their address that's on file"). Call 12-07 16:48 ran with no lead loaded, so the coach could
+# not tell the owner from a relative. The words of the call are matched against every lead file: the owner's names
+# and the house number + street. One clear match attaches itself (the page shows it with a Not them button); a near
+# tie is offered as a short list to tap. Never a first name alone, and never the caller's own name.
+_GUESS_NAME_STOP = set(
+    "LLC INC CORP CO COMPANY TRUST TRUSTEE TRUSTEES TR ESTATE THE AND OF BANK NA ETAL AL ET UNKNOWN SPOUSE HEIRS HEIR "
+    "REVOCABLE LIVING FAMILY JR SR II III IV LLP LP LTD ASSOCIATION ASSN CONDOMINIUM CONDO HOMEOWNERS HOA PROPERTIES "
+    "PROPERTY HOLDINGS INVESTMENTS INVESTMENT GROUP MIAMI FLORIDA DADE BROWARD PALM BEACH BENEFICIARIES TENANT TENANTS "
+    "DECEASED AKA FKA NKA DBA WIFE HUSBAND MRS MR MS DR LIFE REMAINDER INTEREST PARTY PARTIES OTHER CLAIMANTS ANY ALL "
+    "WHO WHAT THIS THAT YOUR YOU HIS HER ARE NOT FOR WITH FROM HAVE HOME HOUSE SOLUTIONS SENIOR ADVISOR "
+    # places said on a call ("traveling to New York" matched an owner named NEW YORK ... on the saved calls)
+    "NEW YORK JERSEY CITY SAN SANTA LOS LAS PUERTO RICO CUBA HAVANA ORLANDO TAMPA ATLANTA GEORGIA TEXAS CALIFORNIA "
+    "CAROLINA VIRGINIA CHICAGO BOSTON HOUSTON DALLAS NAPLES KEY WEST COUNTY COURT STATE UNITED STATES AMERICA".split())
+_GUESS_ST_STOP = set(
+    "ST STREET AVE AVENUE RD ROAD DR DRIVE CT COURT LN LANE BLVD TER TERRACE PL PLACE WAY CIR CIRCLE PKWY HWY TRL "
+    "NW NE SW SE N S E W NORTH SOUTH EAST WEST APT UNIT STE FL MIAMI GARDENS HIALEAH HOMESTEAD DORAL KENDALL BEACH "
+    "LAUDERDALE FORT FT HOLLYWOOD PEMBROKE PINES MIRAMAR PALM WEST LAKES CITY SPRINGS HILLS".split())
+_guess_ix = {"sig": None}
+
+
+def _guess_index():
+    cards = all_cards()
+    with _lock:
+        if _guess_ix.get("sig") is cards:
+            return _guess_ix
+    names, nums, info = {}, {}, []
+    for i, (_hay, c) in enumerate(cards):
+        own = re.findall(r"[A-Z][A-Z'\-]+", str(c.get("owners") or "").upper())
+        ntoks = {t.replace("'", "").replace("-", "") for t in own}
+        ntoks = {t for t in ntoks if len(t) >= 3 and t not in _GUESS_NAME_STOP}
+        a = str(c.get("address") or "").upper().split(",")[0]
+        m = re.match(r"\s*(\d{1,6})\b(.*)$", a)
+        num, stoks = (m.group(1), m.group(2)) if m else ("", "")
+        stoks = {re.sub(r"(ST|ND|RD|TH)$", "", t) if re.match(r"\d+(ST|ND|RD|TH)$", t) else t
+                 for t in re.findall(r"[A-Z0-9]+", stoks)}
+        stoks = {t for t in stoks if t not in _GUESS_ST_STOP and (len(t) >= 3 or t.isdigit())}
+        info.append((ntoks, num, stoks))
+        for t in ntoks:
+            names.setdefault(t, set()).add(i)
+        if num:
+            nums.setdefault(num, set()).add(i)
+    with _lock:
+        _guess_ix.update(sig=cards, cards=cards, names=names, nums=nums, info=info)
+    return _guess_ix
+
+
+def _guess_seq(text, caller=""):
+    """The words of the call in order as (TOKEN, capitalized), minus the caller's own name and the company. Digits read
+    one by one ("4 8 2 1") are one number; an ordinal street ("109th") is its number."""
+    t = " " + str(text or "") + " "
+    cf = re.sub(r"[^A-Za-z]", "", str(caller or "").split()[0] if str(caller or "").split() else "") or "Alejandro"
+    t = re.sub(r"(?i)\b%s\b(?:\s+[A-Za-z'\-]+)?" % re.escape(cf), " . ", t)        # "Alejandro Gonzalez": both words
+    t = re.sub(r"(?i)\bbis\w*\s+solution\w*(?:\s+group)?", " . ", t)
+    t = re.sub(r"\b(?:\d\s+){2,5}\d\b", lambda m: re.sub(r"\s+", "", m.group(0)), t)
+    seq = []
+    for m in re.finditer(r"[A-Za-z][A-Za-z'\-]+|\d+(?:st|nd|rd|th)?\b|[.?!]", t, re.I):
+        w = m.group(0)
+        if w in ".?!":
+            seq.append((".", False))
+            continue
+        if w[0].isdigit():
+            seq.append((re.sub(r"(?i)(st|nd|rd|th)$", "", w), False))
+        else:
+            seq.append((w.upper().replace("'", "").replace("-", ""), w[0].isupper()))
+    return seq
+
+
+def guess_lead(text, caller="", skip=()):
+    """{"pick": card or None, "cands": [cards], "why": str} from what was said on the call so far.
+    A NAME counts only when two of the owner's names are said together ("Joseph Riga", "Riga, Joseph", "Joseph A.
+    Riga") and one of them is capitalized: every one of the 14 loose matches on the saved calls was scattered common
+    words ("solutions", "help", "the"). An ADDRESS counts only when the house number is followed within five words by
+    a word of its street."""
+    seq = _guess_seq(text, caller)
+    if not any(w != "." for w, _ in seq):
+        return {"pick": None, "cands": [], "why": "no_words"}
+    ix = _guess_index()
+    skip = {_norm(s) for s in (skip or ()) if s}
+    # capitalized where a sentence does not start: a name, not "Let's" after a full stop
+    _mid = lambda k: k > 0 and seq[k - 1][0] != "."
+    pos = {}
+    for k, (w, _cap) in enumerate(seq):
+        pos.setdefault(w, []).append(k)
+    pool = set()
+    for w in pos:
+        pool |= ix["names"].get(w, set())
+        pool |= ix["nums"].get(w, set())
+    scored = []
+    for i in pool:
+        ntoks, num, stoks = ix["info"][i]
+        c = ix["cards"][i][1]
+        if _norm(c.get("case")) in skip:
+            continue
+        full = False
+        hits = [(k, t) for t in ntoks for k in pos.get(t, ())]
+        for k1, t1 in hits:
+            for k2, t2 in hits:
+                if t1 != t2 and 0 < k2 - k1 <= 2 and "." not in [w for w, _ in seq[k1:k2]] \
+                        and seq[k1][1] and seq[k2][1] and (_mid(k1) or _mid(k2)):
+                    full = True
+        addr = False
+        if num and num in pos:
+            for k in pos[num]:
+                if any(seq[j][0] in stoks for j in range(k + 1, min(len(seq), k + 6))):
+                    addr = True
+        sc = (2.0 if full else 0) + (2.5 if addr else 0)
+        if sc:
+            scored.append((sc, full, addr, c))
+    if not scored:
+        return {"pick": None, "cands": [], "why": "no_match"}
+    scored.sort(key=lambda x: -x[0])
+    best = scored[0]
+    second = scored[1][0] if len(scored) > 1 else 0
+    if best[0] - second >= 1:
+        return {"pick": best[3], "cands": [], "why": "address" if best[2] else "name"}
+    ties = [s[3] for s in scored if s[0] == best[0]]
+    return {"pick": None, "cands": ties[:3] if len(ties) <= 3 else [], "why": "unsure"}
+
+
 def recent_leads(limit=25):
     """Soonest auctions first -- the calls you actually make today."""
     rows = [r for r in load_leads() if _days_to(r.get("AuctionDate")) is not None]
@@ -3841,6 +3961,19 @@ def save_transcript(sid, payload):
     return len(lines)
 
 
+def _lead_into_meta(m, payload):
+    """A prospect attached after the call started (found from the call, or picked mid-call) is saved on the call.
+    The session folder keeps its first name; meta.json says who the call was with and how they were found."""
+    ld = payload.get("lead")
+    if not isinstance(ld, dict) or not ld.get("case"):
+        return
+    for k in ("case", "address", "owners", "auction"):
+        v = ld.get(k)
+        m[k] = str(v)[:300] if v not in (None, "") else m.get(k)
+    if ld.get("how") in ("heard", "picked", "start"):
+        m["lead_how"] = ld["how"]
+
+
 def end_session(sid, payload):
     d = _sdir(sid)
     if not d:
@@ -3868,6 +4001,7 @@ def _end_session(d, sid, payload):
     m["wrapup"] = payload.get("wrapup")        # the AI draft and what the caller kept of it
     if payload.get("ai_stats") is not None:
         m["ai_stats"] = payload.get("ai_stats")  # asks, lines shown, and why the others were not
+    _lead_into_meta(m, payload)
     m.pop("checkpoint_utc", None)
     _write_json(mp, m)
     # One append-only line per call so outcomes are greppable without opening each session
@@ -3908,6 +4042,7 @@ def checkpoint_session(sid, payload):
             if payload.get(k) is not None:
                 m[k] = payload.get(k)
         m["coach_fires"] = fires
+        _lead_into_meta(m, payload)
         _write_json(mp, m)
     lines = payload.get("lines")
     if isinstance(lines, list) and lines:
@@ -4143,6 +4278,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(403, {"error": "same-origin only"}, private=True)
             b = self._json_body()
             return self._send(200, with_caller(ai_wrapup(b.get("lines"), str(b.get("lane") or "").lower()) or {"outcome": ""}, b.get("caller")), private=True)
+
+        # /api/lead/guess: the prospect, found from the words of the call (POST: transcript text never in a URL)
+        if p == "/api/lead/guess":
+            b = self._json_body() or {}
+            skip = b.get("skip") if isinstance(b.get("skip"), list) else []
+            return self._send(200, guess_lead(str(b.get("text") or "")[-6000:], str(b.get("caller") or ""),
+                                              [str(x) for x in skip[:50]]), private=True)
 
         # /api/session/start
         if p == "/api/session/start":

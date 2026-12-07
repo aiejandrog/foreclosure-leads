@@ -1192,6 +1192,49 @@ function pick(i){
   fill();
   leadChip();
 }
+/* FIND THE PROSPECT FROM THE CALL (Alex 12-07: "find the prospect I'm talking to as I mention their name and their
+   address"). With nobody attached, the words of the call are matched against every lead file after each final line.
+   One clear match (owner's full name, or house number + street) attaches itself and says so, with Not them. A near
+   tie shows a short list to tap. A lead he said Not them to is never offered again on this call. */
+function fcFindLead(){
+  if(S.plain||!S.sid||S.lead||S._guessBusy) return;
+  var wait=1200-(now()-(S._guessAt||0));
+  if(wait>0){ clearTimeout(S._guessT); S._guessT=setTimeout(fcFindLead,wait); return; }
+  S._guessAt=now(); S._guessBusy=true;
+  var txt=S.lines.map(function(l){ return l.text; }).join(' ').slice(-6000);
+  fetch('/api/lead/guess',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({text:txt, caller:($('f_sender')||{}).value||'', skip:S.notThem||[]})})
+  .then(function(r){ return r.json(); }).then(function(j){
+    S._guessBusy=false;
+    if(S.lead) return;
+    if(j.pick&&j.pick.case){
+      S.hits=[j.pick]; pick(0); S.leadHow='heard';
+      $('leadhits').innerHTML='<div class="hit" id="foundlead" style="border-color:#3fb950;cursor:default"><b style="color:#7ee787">Found from the call</b> · '
+        +esc(String(j.pick.address||'').split(',')[0])+'<br><span>'+esc(j.pick.owners||'')+' · '+esc(j.pick.case||'')
+        +' · heard the '+(j.why==='address'?'address':'name')+'</span> <button style="float:right;font:inherit;font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid #f85149;background:#0d1520;color:#ffb3b3;cursor:pointer" onclick="Coach.notThem()">Not them</button></div>';
+      return;
+    }
+    var cs=j.cands||[];
+    if(cs.length&&!$('q').value.trim()&&!document.getElementById('foundlead')){
+      S.hits=cs;
+      var h='<div class="hit" style="cursor:default"><span style="color:#c6a14b">Heard on the call. Is it one of these?</span></div>';
+      cs.forEach(function(m,i){ h+='<div class="hit" onclick="Coach.choose('+i+')"><b>'+esc(String(m.address||'(no address)').split(',')[0])+'</b><br><span>'
+        +esc(m.owners||'')+' · '+esc(m.case||'')+'</span></div>'; });
+      $('leadhits').innerHTML=h;
+    }
+  }).catch(function(){ S._guessBusy=false; });
+}
+function notThem(){
+  var c=S.lead&&S.lead.case; if(!c) return;
+  (S.notThem=S.notThem||[]).push(String(c));
+  dropNow();
+  S._guessAt=0; fcFindLead();
+}
+/* Who this call is with, saved on the call: a prospect attached after it started was otherwise lost (call 12-07 16:48). */
+function leadOut(){
+  var m=S.lead; if(!m||!m.case) return null;
+  return {case:m.case, address:m.address||null, owners:m.owners||null, auction:m.auction||null, how:S.leadHow||'picked'};
+}
 function leadChip(){
   var c=$('leadchip'); if(!c) return;
   var m=S.lead;
@@ -1569,6 +1612,7 @@ function pushFinal(text,spk,dgSpk,canJoin){
   else S.lines.push({t:mmss(now()-S.t0),text:text,spk:tag,dg:(dgSpk==null?'':dgSpk)});
   S.finals+=' '+text;
   S.lastSpeech=now();
+  fcFindLead();
   if(tag!=='them'&&tag!=='them?') scanFlags(text);    // the guardrails are about YOUR words
   // You read a stage line: move the script to the next one without a key press.
   if(tag!=='them'&&tag!=='them?'&&!fired){
@@ -2209,7 +2253,7 @@ function finish(outcome){
       body:JSON.stringify({lines:S.lines})});
     })
     .then(function(){ return fetch('/api/session/'+encodeURIComponent(S.sid)+'/end',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({duration_s:dur,stages_visited:S.stagesVisited,objections_fired:S.objFired,redflags_fired:S.rfFired,coach_fires:S.fc.fires,ai_stats:S.ai.stats||{},consent_ack:true,outcome:outcome||null,wrapup:wrapOut(outcome)})}); })
+      body:JSON.stringify({duration_s:dur,stages_visited:S.stagesVisited,objections_fired:S.objFired,redflags_fired:S.rfFired,coach_fires:S.fc.fires,ai_stats:S.ai.stats||{},consent_ack:true,outcome:outcome||null,wrapup:wrapOut(outcome),lead:leadOut()})}); })
     .then(function(r){return r.json();})
     .then(function(j){
       alert('Saved — '+((j.meta&&j.meta.session_id)||S.sid)+'\n'+S.lines.length+' transcript lines · '+mmss(now()-S.t0)
@@ -2238,7 +2282,7 @@ function finish(outcome){
    The server ignores a checkpoint for an ended session and never shortens what it already has. */
 function ckBody(){
   return {duration_s:Math.round((now()-S.t0)/1000), stages_visited:S.stagesVisited, objections_fired:S.objFired,
-          redflags_fired:S.rfFired, coach_fires:S.fc.fires, ai_stats:S.ai.stats||{}, lines:S.lines};
+          redflags_fired:S.rfFired, coach_fires:S.fc.fires, ai_stats:S.ai.stats||{}, lines:S.lines, lead:leadOut()};
 }
 function ckSave(beacon){
   if(S.plain||!S.sid||S.rolling||S.ended) return false;
@@ -2263,6 +2307,7 @@ function resetCall(){
   S.ai={t:null, seq:(S.ai.seq||0)+1, n:0, line:'', shownAt:0, hist:[], at:-1, step:'', heardAll:[], stats:{}};
   S.dgOpen=null; S.dgThem=[]; S.lastCard=null; S.lastCardAt=0; S.cooldown={};
   var f=S.fc; f.cbArm=0; f.seen={}; f.said=[]; f.card=null; f.cool={}; f.fires=[]; f.heldSince=0; f.askI=0;
+  S.notThem=[]; clearTimeout(S._guessT);
   S.wrap=null; S.wrapPending=false; S.wrapWaited=false; S.outcomeAuto=false; S.idleCounting=false; S.ended=false;
   S.t0=now(); S.lastSpeech=now(); S.stage=S.plain?1:0;
   $('ailine').className=''; $('aibody').textContent=''; $('aiprev').textContent=''; $('aiheard').textContent='';
@@ -2287,7 +2332,7 @@ function rollCall(outcome, nextCase, clear){
   if(S.plain||!S.sid||S.rolling) return false;
   S.rolling=true;
   var old={sid:S.sid, lines:S.lines, body:{duration_s:Math.round((now()-S.t0)/1000),stages_visited:S.stagesVisited,objections_fired:S.objFired,
-           redflags_fired:S.rfFired,coach_fires:S.fc.fires,ai_stats:S.ai.stats||{},consent_ack:true,outcome:outcome||null,wrapup:wrapOut(outcome)}};
+           redflags_fired:S.rfFired,coach_fires:S.fc.fires,ai_stats:S.ai.stats||{},consent_ack:true,outcome:outcome||null,wrapup:wrapOut(outcome),lead:leadOut()}};
   resetCall();
   $('dot').textContent='● saving the last call…';
   var post=function(u,b){ return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}); };
@@ -2339,7 +2384,7 @@ function takeLead(c, qs, auto){
    start the coach"). The coach starts and runs with nobody attached; a prospect is something you pick,
    from the box on the right, from the Switch box, or from Call Mode. This takes the prospect off. */
 function dropNow(){
-  S.lead=null; S.hits=[];
+  S.lead=null; S.hits=[]; S.leadHow='';
   ['f_first','f_st1','f_date','q'].forEach(function(id){ if($(id)) $(id).value=''; });
   if($('leadbox')){ $('leadbox').innerHTML=''; $('leadbox').style.display='none'; }
   if($('leadhits')) $('leadhits').innerHTML='';
@@ -2387,7 +2432,7 @@ var _test={ wrapAsk:function(){ wrapAsk(); }, setLines:function(l){ S.lines=l; }
             state:function(){ return {cards:S.autoCards.length, fired:S.objFired, rf:S.rfFired,
                                       lines:S.lines.map(function(l){return [l.spk,l.text];})}; } };
 
-return {newCall:newCall,switchTo:switchTo,choose:choose,dropLead:dropLead,start:start,setSys:setSys,plain:plain,stop:stop,finish:finish,next:next,back:back,jump:jump,fill:fill,
+return {newCall:newCall,switchTo:switchTo,choose:choose,notThem:notThem,dropLead:dropLead,start:start,setSys:setSys,plain:plain,stop:stop,finish:finish,next:next,back:back,jump:jump,fill:fill,
         lookup:lookup,debounceLookup:debounceLookup,pick:pick,
         dismissObjection:dismissObjection,manualCard:manualCard,setLang:setLang,
         setKey:setKey,keepGoing:keepGoing,userNote:userNote,
