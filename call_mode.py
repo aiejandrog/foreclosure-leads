@@ -4410,13 +4410,13 @@ def make_callmode(slim, codes, encrypt, built, board_sig, optouts=None, deads=No
             'lanes on the phone would under-count the book: %s%s\n'
             '  A new gate in call_rows drops leads; coverage_rows has to pick them up.'
             % (len(_lost), ', '.join(_lost[:8]), ' ...' if len(_lost) > 8 else ''))
-    # "Bankruptcy check" list (possible-bankruptcy holds a person clears or confirms). Payload only.
-    _bk = bk_review_rows(slim, _cov)
+    # "Bankruptcy check" list RETIRED 2026-12-06 (Alejandro: "bankruptcy list should be removed, I mark
+    # bankruptcy manually"). The page ships no `bk` rows, so the button never shows. Manual marking stays
+    # the call log's "Already filed bankruptcy" outcome. bk_review_rows() and the nightly
+    # bk_review --from-notes merge stay so taps already made still apply.
+    _bk = []
     _plain = json.dumps({'r': rows, 'b': _cov, 'x': phone_index(slim, lookup_hold_fn(slim, optouts, deads)),
                          's': _sealed_identity(), 'n': sorted(dnc_numbers(slim)), 'bk': _bk})
-    if _bk:
-        print('call mode: %d lead(s) held as possible bankruptcy (%d case(s)) on the page under '
-              '"Bankruptcy check"' % (len(_bk), sum(len(r.get('k') or []) for r in _bk)))
     # SAY THE PAYLOAD SIZE OUT LOUD, every build. This page exists to open on cell data at a door
     # (~100 KB was the founding budget) and coverage roughly doubles it. A number in the log is what
     # makes the next person's addition to these rows a decision rather than an accident.
@@ -7383,9 +7383,8 @@ function head(){
     : '';
   var _lkN = lkRows().length;
   var _lkBtn = (_lkN || lkSkippedRows().length || lkVacantRows().length) ? '<button data-lk="1" class="' + (BLANE === '__lk' ? 'on' : '') + '">&#128269; Find a number &middot; ' + _lkN + '</button>' : '';
-  /* Bankruptcy check: shown while any lead still has an undecided case; the badge is that lead count */
-  var _bkN = bkrRows().length;
-  if(_bkN || BLANE === '__bk') _lkBtn += '<button data-bkr="1" class="' + (BLANE === '__bk' ? 'on' : '') + '">&#9878; Bankruptcy check &middot; ' + _bkN + '</button>';
+  /* Bankruptcy check button RETIRED 2026-12-06: he marks bankruptcy by hand from the call log. */
+  if(BLANE === '__bk') BLANE = null;
   /* THE CLOCK SITS ON TOP (2026-11-19). It was the last thing in viewBar(), under the lane and view
      buttons, which put Pause / +30 min / End work about 415-490px down the first screen. The script
      bar is fixed to the bottom, so on a short screen (375x553, an iPhone SE with Safari's bars up) it

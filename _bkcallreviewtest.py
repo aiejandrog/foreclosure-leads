@@ -117,19 +117,8 @@ finally:
     shutil.rmtree(_pg, ignore_errors=True)
 pay = payload_of(html) if html else {}
 bk = pay.get('bk') or []
-byc = {r['c']: r for r in bk}
-rec('payload carries the possible-bankruptcy lead', list(byc) == [P['case']], list(byc))
-pr = byc.get(P['case']) or {}
-ks = {k['n']: k for k in pr.get('k') or []}
-rec('...with each open plausible case', sorted(ks) == ['25-40002', '26-30001'], sorted(ks))
-k1 = ks.get('26-30001') or {}
-rec('...case row: court, filed date, CourtListener search link',
-    k1.get('ct') == 'txsb' and k1.get('f') == '2025-03-04'
-    and k1.get('u') == R.search_link('26-30001') and 'courtlistener.com' in k1.get('u', ''), k1)
-rec('...the resolver reason it is still held', 'mail outside Florida' in (k1.get('w') or ''), k1)
-rec('...owner and property for the card', bool(pr.get('on')) and (pr.get('a') or '').startswith('201 '), pr)
-rec('exact (hard hold), clear and opted-out leads are not listed',
-    X['case'] not in byc and C['case'] not in byc and O['case'] not in byc)
+rec('Bankruptcy check list retired: the page ships no bk rows', bk == [], len(bk))
+rec('...and no Bankruptcy check button on the page', 'data-bkr="1" class' not in html)
 rec('the held lead is not a dial row', P['case'] not in {r['c'] for r in pay.get('r') or []})
 cv = {r['c']: r for r in pay.get('b') or []}
 rec('...and not on Find a number', P['case'] in cv and not cv[P['case']].get('lk'), cv.get(P['case']))
