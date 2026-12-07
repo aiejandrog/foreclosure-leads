@@ -374,6 +374,8 @@ _AI_BAD = re.compile(r"[\d$]")
 # "1st" threw away an otherwise good answer and left the box on the old line. Those few forms are spelled
 # out here before the check; anything else with a digit (an amount, a percent, a year) still never shows.
 _SMALL = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+_CHAPTER_EN = {"7": "seven", "11": "eleven", "13": "thirteen"}
+_CHAPTER_ES = {"7": "siete", "11": "once", "13": "trece"}
 _ORD = {"1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth", "5th": "fifth", "6th": "sixth",
         "7th": "seventh", "8th": "eighth", "9th": "ninth", "10th": "tenth"}
 
@@ -383,6 +385,11 @@ def spell_digits(line):
     word ("5 minutes", "chapter 7 or"). Money, percents, decimals, times and longer numbers are left alone,
     so the digit check still catches them."""
     s = re.sub(r"(?<![\w$])24\s*/\s*7(?![\w%])", "around the clock", str(line or ""))
+    # r9-r4: "Chapter 13" blanked a whole bankruptcy answer after a four-second Sonnet call (digits). A chapter name
+    # is a name, not a figure: spelled out, in the language of the word in front of it.
+    s = re.sub(r"\b(chapter|cap[ií]tulo)\s*(7|11|13)\b(?![\d,.%]\d)",
+               lambda m: m.group(1) + " " + (_CHAPTER_ES if m.group(1).lower().startswith("cap") else _CHAPTER_EN)[m.group(2)],
+               s, flags=re.I)
     s = re.sub(r"(?<![\w$.,])(10th|[1-9](?:st|nd|rd|th))\b", lambda m: _ORD.get(m.group(1).lower(), m.group(1)), s, flags=re.I)
     s = re.sub(r"(?<![\w$.,:/])(1[0-2]|[0-9])(?=(?:\s+[A-Za-z])|[,.?!]?$)(?!\s*(?:%|percent|k\b|grand|thousand|hundred|million|dollars?|bucks|am\b|pm\b|a\.m|p\.m|o.?clock))",
                lambda m: _SMALL[int(m.group(1))], s)
@@ -1412,6 +1419,76 @@ _AI_FOLD = re.compile(r"leave you be|let you go|leave it there|leave you alone|t
 
 _AI_NOTINT = re.compile(r"not (even |really |that |at all )*interested|no interest in|no me interesa|no estoy interesad", re.I)
 
+# DO NOT CALL OUTRANKS EVERYTHING (r9-r3, r9-r4). H2 judges, 1 to 2 of 10 from every judge: "You people call at dinner, you call
+# my wife's phone. Take this number off. Done." was routed as a stacked spouse/proxy objection and the coach kept
+# closing. Any request to be taken off or not called again, in any wording or language, mixed with anything else,
+# gets one fixed line: a polite confirm and the end. No close, no question, no model call. This is a route on the
+# words for the coach's line only: it writes nothing (marking Do Not Contact stays the caller's button in Call Mode)
+# and it does not touch _AI_STOP or any suppression verdict.
+_DNC_WHO = (r"(?:me|us|her|him|them|my (?:wife|husband|mom|mother|dad|father|son|daughter|grandma|grandmother|family)(?:['’]s)?"
+            r"(?: (?:number|phone|cell))?|my (?:name|number|phone(?: number)?|cell|info|information|house|address)|"
+            r"this (?:number|phone(?: number)?|line|house|address)|our (?:number|name|phone|house)|"
+            r"(?:the|that) (?:number|phone)|(?:his|her|their) (?:number|phone|name))")
+_AI_DNC = re.compile(
+    r"\b(?:take|get|put|cross|scratch|strike|pull)\s+" + _DNC_WHO + r"\s+(?:off|out of)\b"
+    r"|\b(?:take|get)\s+(?:\w+\s+){0,3}?off\s+(?:of\s+)?(?:your|the|ur|this|that|y'?all'?s)\s+(?:\w+\s+){0,2}?list\b"
+    r"|\boff\s+(?:of\s+)?(?:your|ur|y'?all'?s)\s+(?:\w+\s+){0,2}?list\b"
+    r"|\bremove\s+" + _DNC_WHO + r"\b"
+    r"|\b(?:put|add|place)\s+(?:\w+\s+){0,3}?on\s+(?:the|your|a)\s+(?:do[- ]not[- ]call|dnc|no[- ]call)"
+    r"|\bdo[- ]not[- ]call\s+(?:list|registry)|\bdnc\s+list\b"
+    r"|\b(?:stop|quit|cease|enough)\s+(?:with\s+)?(?:the\s+|these\s+|all\s+(?:the\s+|these\s+)?)?(?:calling|calls|contacting|texting|bothering)\b"
+    r"|\b(?:don['’]?t|do not|dont|never|no)\s+(?:ever\s+|even\s+)?(?:call|contact|text|phone|ring|bother)\s+"
+    r"(?:(?:me|us|here|this (?:number|phone|house|line)|my (?:wife|husband|mom|mother|dad|father|number|phone|cell|house)|"
+    r"anyone here|again|anymore|any more|no more)\b(?!\s+(?:at|before|after|on|during|until|till|between|in\s+the|tomorrow|"
+    r"today|tonight|later|this\s+(?:morning|afternoon|evening|week)|next|around|from|first|when|once|if\s+you\s+have)\b)"
+    r"|back\b(?!\s+(?:at|before|after|on|until|till|later|tomorrow|today|tonight|in|next|when)\b))"
+    r"|\blose\s+(?:my|this|our)\s+number|\bdelete\s+(?:my|this|our)\s+number|\b(?:no|i want no)\s+more\s+calls\b"
+    r"|\bi\s+(?:don['’]?t|do not)\s+want\s+(?:any\s+more|anymore|more|these|your|any)\s+(?:\w+\s+)?calls\b"
+    r"|\bno\s+(?:me|nos|le|les|la|lo)\s+(?:vuelva[ns]?\s+a\s+(?:llamar|contactar|molestar|escribir)|sigan?\s+(?:llamando|molestando)|"
+    r"est[eé]n?\s+(?:llamando|molestando)|(?:llame|llamen|contacte|contacten|moleste|molesten|escriba|escriban)\b)"
+    r"|\bno\s+(?:vuelva[ns]?\s+a\s+)?llam(?:e|en)\s+(?:m[aá]s|aqu[ií]|a\s+este)"
+    r"|\b(?:deje[ns]?|dejen)\s+de\s+(?:llamar|molestar|contactar|escribir)"
+    r"|\b(?:qu[ií]te(?:me|nos|n(?:me|nos)?|lo|la)|s[aá]que(?:me|nos|n(?:me|nos)?|lo|la)|b[oó]rre(?:me|nos|n(?:me|nos)?|lo|la)|"
+    r"elim[ií]ne(?:me|nos|n(?:me|nos)?))\s+de\b"
+    r"|\b(?:quiten?|saquen?|borren?|eliminen?)\s+(?:este|mi|el|nuestro|su)\s+(?:n[uú]mero|tel[eé]fono|nombre)\b"
+    r"|\bya\s+no\s+(?:me\s+|nos\s+)?(?:llamen?|llame|molesten?)\b"
+    r"|\bno\s+quiero\s+(?:que\s+(?:me|nos)\s+(?:llamen|vuelvan|sigan)|m[aá]s\s+llamadas|sus\s+llamadas|que\s+llamen)"
+    r"|\bfuera\s+de\s+(?:su|la|sus)\s+lista", re.I)
+# Words just before a match that make it not a request: "don't take me off", "no need to remove me", "did I say stop calling?"
+_AI_DNC_NOT = re.compile(r"(?:\b(?:don['’]?t|do not|no need to|you don['’]?t have to|didn['’]?t (?:say|ask)|never (?:said|asked)|"
+                         r"not asking (?:you )?to|no hace falta|no tiene que|no (?:le )?dije que)\s*(?:\w+\s+){0,2}$)", re.I)
+AI_DNC_LINE = ("Understood, I'm taking this number off our list now. Sorry for the bother, have a good day.",
+               "Entendido, saco este número de nuestra lista ahora mismo. Disculpe la molestia, que tenga buen día.")
+_AI_ES_DNC = re.compile(r"\b(?:no\s+(?:me|nos|le|les|vuelva|llam)|deje[ns]?\s+de|qu[ií]te|s[aá]que|b[oó]rre|elim[ií]ne|quiten?|saquen?|"
+                        r"borren?|ya\s+no|no\s+quiero|lista)\b", re.I)
+
+
+def dnc_request(text):
+    """True when these words ask not to be called again or to be taken off the list (any wording, EN/ES, mixed with
+    other talk). 'Don't call me at work' or 'call back tomorrow' is not one; neither is 'stop the sale'."""
+    t = str(text or "")
+    for m in _AI_DNC.finditer(t):
+        if m.group(0).lower().startswith(("don", "do not", "dont", "never", "no ")) and _AI_DNC_NOT.search(t[:m.start()]):
+            continue
+        pre = t[max(0, m.start() - 40):m.start()]
+        if _AI_DNC_NOT.search(pre):
+            continue
+        if re.match(r"\s*(?:of\s+)?(?:the\s+)?(?:speaker|hold|mute|speakerphone)\b", t[m.end():], re.I):
+            continue                      # "take me off speaker" is not a request
+        if re.search(r"\b(?:quit|stop)\s+calling\s+(?:the|my)\s+(?:bank|lender|lawyer|attorney)", m.group(0) + t[m.end():m.end() + 20], re.I):
+            continue
+        if re.search(r"\b(?:the|my|our)\s+(?:bank|lender|servicer|lawyer|attorney|realtor|association|hoa|mortgage company)"
+                     r"(?:\s+people)?\s+(?:to\s+)?$", pre, re.I):
+            continue                      # "I told the bank to stop calling" is about someone else
+        return True
+    return bool(_AI_STOPSOFT_RX.search(t))
+
+
+# Strong, hostile do-not-call in other words ("if you call again I'm reporting you"). Same words as _AI_STOPSOFT
+# below (kept in step by _coachr9r4test), defined here so the DNC route can read it.
+_AI_STOPSOFT_RX = re.compile(r"report(?:ing)? you|if you call (?:me |here )?again|call (?:me |here )?again and|harass|"
+                             r"do ?n.?t call (?:me |here )?again|last time i.?m (?:telling|saying)", re.I)
+
 # A FILED BANKRUPTCY ENDS THE CALL. Call Mode's unchecked-bankruptcy waiver (2026-10-13, attorney approved):
 # "Have you filed for bankruptcy?" and a yes ends the call and is marked Do Not Contact. So a homeowner who
 # says they filed, or answers yes to that question, gets the fixed end-of-call line, not a pitch. This is a
@@ -1429,7 +1506,14 @@ _AI_BKFILED = re.compile(r"\bfiled\b[^.?!]{0,30}\b(?:bankrupt\w*|bk|chapter\s*(?
 # Words just before the match that make it not a filing: "never filed", "haven't filed", "should have filed".
 _AI_BKNOT = re.compile(r"\b(?:never|not(?!\s+(?:sure|certain|positive)\b)|no|don['’]?t|do not|haven['’]?t|hasn['’]?t|didn['’]?t|wasn['’]?t|aren['’]?t|nunca|"
                        r"should(?:['’]ve| have)|could(?:['’]ve| have)|would(?:['’]ve| have)|thinking|plan\w*|going to|"
-                       r"gonna|might|maybe|if|about to|pensando|vamos a|voy a|si)\b[^.?!,]{0,25}$", re.I)
+                       r"gonna|might|maybe|if|about to|pensando|vamos a|voy a|si|"
+                       r"told (?:me|us) to|tells? (?:me|us) to|says? (?:i|we) should|said (?:i|we) should|wants? (?:me|us) to|"
+                       r"suggest\w*|recommend\w*|advis\w*)\b[^.?!,]{0,25}$", re.I)
+# Advice in Spanish, said in the subjunctive: "mi primo me dijo que me declare en bancarrota" (r9 round 1: read as a
+# filing and the call was ended on a live owner). "Les dije que me declaré" (I told them I filed) is not matched.
+_AI_BKADVICE = re.compile(r"\b(?:dijo|dice|dicen|dijeron|recomienda|recomend[oó]|recomiendan|aconsej[oó]|aconseja|"
+                          r"sugiri[oó]|sugiere|quiere|quieren)\s+que\s+(?:me|nos|se)?\s*(?:declare|declaremos|declaren|"
+                          r"presente|presentemos|radique|radiquemos)\b", re.I)
 _AI_BKASK = re.compile(r"\b(?:have|did|has|had)\s+(?:you|y'?all|anyone|either of you)\s+(?:ever\s+|already\s+)?file[ds]?\b[^?]{0,40}"
                        r"(?:bankrupt|chapter)|\b(?:are|is)\s+(?:you|y'?all|anyone|either of you)\s+(?:currently\s+|still\s+)?(?:in|under|going through)\s+(?:a\s+)?(?:bankrupt|chapter|bk\b)"
                        r"|\best[aá]n?\s+(?:usted(?:es)?\s+)?en\s+(?:bancarrota|quiebra|cap[ií]tulo)|\bha\w*\s+(?:usted\s+)?(?:declarado|presentado|radicado|hecho)[^?]{0,40}"
@@ -1447,7 +1531,7 @@ def bk_filed(last_said, before=""):
     caller's line or the line on screen) asked whether they filed."""
     t = str(last_said or "")
     for m in _AI_BKFILED.finditer(t):
-        if _AI_BKNOT.search(t[:m.start()][-60:]):
+        if _AI_BKNOT.search(t[:m.start()][-60:]) or _AI_BKADVICE.search(t[max(0, m.start() - 40):m.end()]):
             continue
         # a QUESTION about bankruptcy ("What happens in chapter 13?", "If I file chapter 7...") is not a filing
         a = max(t.rfind(c, 0, m.start()) for c in ".?!\n") + 1
@@ -1731,9 +1815,11 @@ EXPERT_HINTS = (
      "they will do again. Your SAY, twenty-five words or fewer: their words back ('you don't know what happens "
      "next'), that is exactly what the five minutes with our senior advisor is for, then the two times."),
     ("deceased", None,
-     "THE OWNER PASSED AWAY, OR IT IS IN PROBATE. Condolences first, plainly, in one short sentence. Then ONE gentle "
-     "question: who is handling the house now? No pitch on this line, nothing about probate law or who inherits. "
-     "Twenty-five words or fewer."),
+     "THE OWNER PASSED AWAY, OR IT IS IN PROBATE. Condolences first, plainly, in one short sentence (name the person "
+     "they named: your grandfather, your mom). Then, gently: whoever is handling the house now should hear the options, "
+     "five minutes with our senior advisor, free (with the sale timing in words if you were given it, since probate "
+     "can take longer than the sale). End on ONE soft question: is that you? If they already said who handles it, the "
+     "two times instead. Nothing about probate law or who inherits. Thirty words or fewer."),
     ("tenant", None,
      "THEY RENT THE PLACE; they are not the owner. Thank them. Promise a tenant nothing and say nothing about "
      "eviction. ONE question, and only this one: what is the best way to reach the owner? Twenty words or fewer."),
@@ -1859,7 +1945,7 @@ def expert_hint(last_said, given):
 # What a line that already made a move looks like, so the same expert move is not handed over twice in one call.
 _EXPERT_USED_MARK = {
     "paidoff": r"closed the (court )?case|not just the bill|dismissal", "unsure": r"exactly what the five minutes",
-    "deceased": r"sorry (for|about) your loss|condolences", "tenant": r"reach the owner|pass (it )?along",
+    "deceased": r"sorry (for|about) your loss|condolences|lo siento mucho|siento mucho|mi m[aá]s sentido|p[eé]same", "tenant": r"reach the owner|pass (it )?along",
     "arelawyer": r"not a lawyer|not an attorney", "promiseq": r"nobody honest|can'?t promise|won'?t promise",
     "source": r"public (court )?record", "sendinfo": r"letter can'?t", "repeat": r"you'?re right, i did",
     "interrogate": r"independent consulting", "proxy": r"handles (this|it|things) for", "howworks": r"lays out the options",
@@ -2251,10 +2337,15 @@ AI_VM_LINES = {
     "screen": ("Alejandro with Biscayne Solutions Group, calling about the property.",
                "Alejandro de Biscayne Solutions Group, llamando por la propiedad."),
 }
+# THE OWNER PASSED AWAY (r9-r3): never a blank. When the model gives nothing on the first deceased turn, this line.
+AI_DECEASED = ("I'm so sorry for your loss. Whoever is handling the house now should hear the options, five minutes "
+               "with our senior advisor, free. Is that you?",
+               "Lo siento mucho por su pérdida. Quien se encargue de la casa ahora debería conocer sus opciones, cinco "
+               "minutos con nuestro asesor, gratis. ¿Es usted?")
 AI_WRONGNUM = ("My apologies for the mix-up. If you know the owner, would you let them know Alejandro called about the property?",
                "Disculpe la confusión. Si conoce al dueño, ¿le podría avisar que Alejandro llamó por la propiedad?")
 # A final that ends on a word that needs the next one ("tomorrow at", "around the"): the rest is coming.
-_AI_DANGLING = re.compile(r"\b(?:at|around|the|an|a|my|until|till|til|between)[\s,.]*$", re.I)
+_AI_DANGLING = re.compile(r"(?:^|(?<=\s))(?:at|around|the|an|a|my|until|till|til|between)[\s,.]*$", re.I)
 
 
 # EQUITY WORDS ON AN UNVERIFIED LEAD, REPAIRED (12-07 spot check: "I'd like to get some money off of it" drew "your
@@ -2288,12 +2379,58 @@ def repair_equity(line, eq=""):
     return re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), out) if out != line else line
 
 
+# NO ENDORSING A BANKRUPTCY PLAN, NO MADE-UP ODDS (r9 spot check: "su primo tiene razón en que puede pausar la venta" on
+# a cousin's bankruptcy advice; "nine times out of ten" on family money, tagged invented_fact by every judge). The
+# endorsing words are dropped and the true point kept; the made-up odds phrase is cut out of its sentence.
+_AI_BKWORD = re.compile(r"bankrupt|chapter (?:7|13|seven|thirteen)|bancarrota|quiebra|cap[ií]tulo (?:7|13|siete|trece)", re.I)
+_AI_ENDORSE = re.compile(r"^(?:(?:okay|ok|so|mire|bueno|y),?\s+)*(?:(?:su|tu|your|his|her|the)\s+[\w]+\s+)?"
+                         r"(?:tiene raz[oó]n|tienen raz[oó]n|is right|are right|has a point|have a point|isn'?t wrong|no est[aá] equivocad[oa])"
+                         r"\s*(?:,\s*)?(?:en\s+)?(?:que|that)?\s*", re.I)
+_AI_BKGOOD = re.compile(r"\b(?:smart|a good (?:idea|option|move|call)|good idea|buena (?:idea|opci[oó]n|decisi[oó]n)|"
+                        r"(?:you|y'?all) should (?:file|go ahead)|go ahead and file|(?:will|would|could|can) save (?:the|your) "
+                        r"(?:house|home)|(?:will|would) stop the sale|keeps? (?:the|your) house|deber[ií]a(?:n)? (?:declararse|presentar)|"
+                        r"le conviene|salva(?:r)? la casa|se queda con la casa|es bueno tener(?:la|lo)|good to have (?:it|that)|"
+                        r"es lo mejor|inteligente)\b", re.I)
+_AI_ODDS = re.compile(r",?\s*\b(?:nine|eight) (?:times )?out of ten\b,?|,?\s*\b(?:nueve|ocho) de cada diez\b,?|"
+                      r",?\s*\b(?:ninety|noventa) (?:percent|por ciento)(?: of the time)?\b,?", re.I)
+
+
+def no_endorse(line, convo):
+    """`line` with an endorsement of a bankruptcy plan dropped (when bankruptcy is on the table) and made-up odds cut."""
+    out = str(line or "")
+    if _AI_BKWORD.search(str(convo or "") + " " + out):
+        sents = _sentences(out)
+        fixed = []
+        for s_ in sents:
+            m = _AI_ENDORSE.match(s_)
+            if m and m.end() < len(s_):
+                rest = s_[m.end():]
+                s_ = rest[:1].upper() + rest[1:]
+            if _AI_BKGOOD.search(s_) and (_AI_BKWORD.search(s_) or re.search(r"opci[oó]n|option|tenerla|have it", s_, re.I)):
+                continue
+            fixed.append(s_)
+        if fixed and len(fixed) < len(sents) and not re.search(r"attorney|abogad|lawyer|legal", " ".join(fixed), re.I):
+            # the praise took the true point with it: put the point back, then the rest
+            es = bool(re.search(r"[áéíóúñ¿]|\b(?:la|el|que|usted|venta)\b", out, re.I))
+            first = re.sub(r"^(?:y|and)\s+", "", fixed[0], flags=re.I)
+            fixed[0] = first[:1].upper() + first[1:]
+            fixed.insert(0, "Eso lo decide usted con un abogado, yo no doy consejo legal." if es
+                         else "That's a call for you and an attorney, I don't give legal advice.")
+        out = " ".join(fixed) or out
+    if _AI_ODDS.search(out):
+        out = _AI_ODDS.sub(lambda m: "," if m.group(0).startswith(",") and m.group(0).rstrip().endswith(",") else "", out)
+        out = re.sub(r"\s+,", ",", re.sub(r",\s*([.?!])", r"\1", re.sub(r"\s{2,}", " ", out))).strip()
+    return out
+
+
 def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", stat=None):
     """The next line for the caller as {"line", "step", "n", "of", "name"}, or {} (no key, nothing
     to answer, a slow or failed call, or a reply that breaks the no-numbers rule). Never raises: a
     dead model must not touch the call."""
     st = stat if stat is not None else {}
     st.update(deadline=time.monotonic() + AI_BUDGET, tries=0, err="", why="")
+    for _k in ("late", "late_keep", "capped", "cap_won", "dnc", "deceased_fixed", "endorse", "nonum"):
+        st.pop(_k, None)
     key = venice_key()
     if not key:
         st["why"] = "no_key"
@@ -2390,7 +2527,9 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         if AI_CACHE_KEY:
             body["prompt_cache_key"] = AI_CACHE_KEY
         st["ptok_est"] = (len(static) + len(user)) // 4
-        out = _ai_post(body, key, st)
+        out = _ai_capped(body, key, st)
+        if st.get("cap_won") == "fast":
+            use["model"] = AI_FAST_MODEL            # the fast lane answered first past the slow cap (r9-r4)
         if not out.strip():
             st["why"] = "model:" + (st["err"] or "empty")
             return {}
@@ -2439,6 +2578,11 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         """Ask again with `extra` added, or None when the budget has no room for another try."""
         if left() < AI_REASK_MIN:
             return None
+        # SLOW-CALL CAP (r9-r4): a re-ask after a slow first answer is what pushed R2's p90 to 3.3 s (one line took 6).
+        # Past the cap there is no second model call; the callers fall back to their code repair or the first line.
+        if AI_SLOW_CAP > 0 and AI_BUDGET - left() > AI_SLOW_CAP - 0.4:
+            st["late"] = 1
+            return None
         return ask(system + extra)
 
     def done(res):
@@ -2480,6 +2624,18 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         if _read_back(last_said, _recent) or _reading_line(last_said, _recent):
             st["why"] = "wait"
             return done({})
+    # DO NOT CALL (r9-r3, r9-r4): before every other route, stacked, spouse, proxy and bankruptcy included. Fixed line,
+    # no close, no question, no model call.
+    if not rows[-1].startswith("CALLER") and dnc_request(last_said):
+        st["dnc"] = 1
+        _esd = str(lang).lower().startswith("es") or (bool(_AI_ES_DNC.search(last_said)) and not re.search(
+            r"\b(?:take|remove|stop|quit|don['’]?t|do not|never|lose|delete|off)\b", last_said, re.I))
+        res = {"line": AI_DNC_LINE[1 if _esd else 0], "step": "close", "of": len(AI_STEPS), "type": "stop",
+               "heard": last_said[:200]}
+        res["n"] = AI_STEP_IDS.index("close") + 1
+        res["name"] = AI_STEPS[res["n"] - 1][1]
+        st["lane"], st["lane_why"] = "fixed", "dnc"
+        return done(res)
     if _AI_META.search(last_said):
         st["why"] = "meta"
         return done({})                # the callers are talking about the script: keep what is on screen
@@ -2558,6 +2714,13 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
                    "not given in these instructions, leave it out.")
         if r2 is not None:
             res = r2
+    # THE OWNER PASSED AWAY (r9-r3): the judges scored a blank on an heir 0 from every judge. Never a blank here.
+    if not (res and res.get("line")) and st.get("expert") == "deceased":
+        res = {"line": AI_DECEASED[1 if _es else 0], "step": "situation", "of": len(AI_STEPS), "type": "answer",
+               "heard": last_said[:200], "model": use["model"]}
+        res["n"] = AI_STEP_IDS.index("situation") + 1
+        res["name"] = AI_STEPS[res["n"] - 1][1]
+        st["deceased_fixed"] = 1
     if res and res.get("line"):
         _fixed = repair_equity(res["line"], eq)
         if _fixed != res["line"]:
@@ -2601,6 +2764,21 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     # ONE QUESTION (11-19). The time-before-the-advisor rule is in the prompt only: a re-ask here cost a model call.
     if res and res.get("line"):
         res["line"] = one_question(res["line"])
+    # NEVER ENDORSE A BANKRUPTCY PLAN, NO MADE-UP ODDS (r9-r3): the praise is dropped and the attorney sentence put in.
+    if res and res.get("line") and res.get("type") not in ("stop", "time") and not res.get("vm"):
+        _ne = no_endorse(res["line"], _convo)
+        if _ne != res["line"]:
+            res["line"] = _ne
+            st["endorse"] = 1
+    # BOOKED (r9-r3): once a time is set, no line asks for a phone number again.
+    if res and res.get("line") and res.get("type") != "stop" and _AI_BOOKED.search(" ".join(prior + [shown])):
+        _ss = _sentences(res["line"])
+        _keep = [x for x in _ss if not (x.rstrip().endswith("?") and re.search(
+            r"\b(?:best|good|right|which|what|another|other|a different)\s+(?:phone\s+)?number\b|\bnumber (?:to|he should|for him)\b|"
+            r"\bis this (?:the )?(?:best|right|a good) (?:number|one)\b|\bn[uú]mero\b", x, re.I))]
+        if _keep and len(_keep) < len(_ss):
+            res["line"] = " ".join(_keep)
+            st["nonum"] = 1
     # THE CLOSE IS ASKED TWICE, THEN RETIRED (11-20). Code, not prompt: the model kept appending it.
     if res and res.get("line"):
         _capped = close_cap(res["line"], asked, [r for r in rows if not r.startswith("CALLER")], lang)
@@ -2639,10 +2817,13 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
             res["line"] = _t
             st["trimmed"] = 1
     if res and _AI_WEAK.search(res.get("line", "")) and res.get("type") != "stop":
+        _res0 = res
         res = reask("\n\nYour last answer used the words of someone who expects a no (worst case, hang up, "
                     "lost nothing, no pressure, not going to push, talking too much). Never. Give the short objection "
                     "answer: agree in a few words, ONE reframe about their situation, then the ask with a time.")
-        if not res or _AI_WEAK.search(res.get("line", "")):
+        if res is None and st.get("late"):
+            res = _res0                  # past the slow cap: the first line beats a blank (r9-r3)
+        if not res or (_AI_WEAK.search(res.get("line", "")) and not st.get("late")):
             st["why"] = st["why"] or "weak"
             return done({})
     # A made-up answer about how we get paid is never shown: asked again with the facts, then dropped.
@@ -2719,6 +2900,8 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
                        "words, and keep moving toward the booking.")
             if r2 and r2.get("line") and not near_dup(r2["line"], prior + [shown]) and not folds(r2):
                 res = r2
+            elif r2 is None and st.get("late") and not dup.strip().lower() == res["line"].strip().lower():
+                st["late_keep"] = 1      # past the slow cap: a near repeat beats a blank (r9-r3)
             else:
                 st["why"] = "repeat"
                 return done({})
@@ -2733,6 +2916,8 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
                     and not check(r2["line"])[0]:
                 res = r2
                 st["family"] = 1
+            elif r2 is None and st.get("late"):
+                st["late_keep"] = 1      # past the slow cap: the same move again beats a blank (r9-r3)
             else:
                 st["why"] = "repeat_move"
                 return done({})
@@ -2928,6 +3113,68 @@ def _ai_open(data, key, timeout):
             raise urllib.error.HTTPError(AI_URL, r.status, r.reason, r.headers, None)
         return _Resp(raw)
     raise urllib.error.URLError("closed")
+
+
+# SLOW-CALL CAP (r9-r4). Sonnet's tail ran 4.3 to 6.0 s on hard moments (R2: p90 3.3 s on the candidate). Round 3
+# raced the fast model at 1.5 s and paid 1.69 requests a line for it. This is the single cap instead: the judgment
+# model alone until AI_SLOW_CAP; only a call still out past the cap (or one that failed outright) sends the same request
+# to the fast model once, and whichever good answer lands first is shown. Most lines stay at one request.
+# COACH_AI_SLOW_CAP=0 turns it off. The loser finishes in the background and its connection goes back to the pool.
+AI_SLOW_CAP = float(os.environ.get("COACH_AI_SLOW_CAP", "2.7"))
+
+
+def _ai_capped(body, key, st):
+    """_ai_post, with one fast-model fallback for a judgment-model call still out at AI_SLOW_CAP (or failed). st["cap_won"]
+    says which model's reply came back ('main', 'fast'), so the caller labels the line right; st["capped"] = 1 when the
+    fallback was sent."""
+    st.pop("cap_won", None)
+    if not (AI_SLOW_CAP > 0 and AI_FAST_MODEL and body.get("model") == AI_MODEL and AI_MODEL != AI_FAST_MODEL):
+        return _ai_post(body, key, st)
+    t0 = time.monotonic()
+    box, ev = {}, threading.Event()
+    sts = {"main": {"deadline": st["deadline"], "tries": 0, "err": ""},
+           "fast": {"deadline": st["deadline"], "tries": 0, "err": ""}}
+    post = _ai_post                      # read once: the test suites swap _ai_post for a fake
+
+    def run(name, b):
+        try:
+            box[name] = post(b, key, sts[name])
+        except Exception as e:           # never let the model touch the call
+            sts[name]["err"] = type(e).__name__
+            box[name] = ""
+        ev.set()
+
+    threading.Thread(target=run, args=("main", body), daemon=True).start()
+
+    def pick(name):
+        tries = st.get("tries", 0) + sts["main"]["tries"] + sts["fast"]["tries"]
+        st.update({k: v for k, v in sts[name].items() if k != "deadline"})
+        st["tries"] = tries
+        st["cap_won"] = name
+        return box.get(name, "")
+
+    while "main" not in box:             # the judgment model alone, up to the cap
+        rem = t0 + AI_SLOW_CAP - time.monotonic()
+        if rem <= 0:
+            break
+        ev.wait(rem)
+        ev.clear()
+    if "main" in box and (box["main"].strip() or sts["main"]["err"] in ("http400", "http401", "http402", "http403", "http404")):
+        return pick("main")              # an answer, or a refusal (a dead key or no balance gets no second request)
+    st["capped"] = 1
+    threading.Thread(target=run, args=("fast", dict(body, model=AI_FAST_MODEL)), daemon=True).start()
+    while True:                          # past the cap (or the main call failed): the first good answer wins
+        if "main" in box and box["main"].strip():
+            return pick("main")
+        if "fast" in box and box["fast"].strip():
+            return pick("fast")
+        if "main" in box and "fast" in box:
+            return pick("main")          # both failed: main's error is the one recorded
+        if time.monotonic() >= st["deadline"]:
+            st["err"] = st.get("err") or "budget"
+            return ""
+        ev.wait(max(0.01, st["deadline"] - time.monotonic()))
+        ev.clear()
 
 
 def _ai_post(body, key, st):

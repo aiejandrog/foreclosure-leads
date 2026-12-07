@@ -272,15 +272,15 @@ EXPECT = [("I already paid it, the check is posting.", 'ALREADY PAID'), ("I don'
           ('Just mail me something.', 'MAILED OR EMAILED'), ('You already said that.', 'SAID IT AGAIN'),
           ('Oh great, another guy who wants to save me.', 'SARCASTIC'), ("Are you licensed? What's your last name?", 'GRILLING'),
           ("I'm not giving you her number.", 'ANSWERING FOR THE OWNER'), ("What? I don't understand.", 'DID NOT HEAR'),
-          ('Okay, so how does this work?', 'LEANING IN'), ("I'm busy, I have an attorney, and I don't trust you people.", 'STACKED'),
-          ("If you call me again I'm reporting you.", 'NOT TO CALL AGAIN')]
+          ('Okay, so how does this work?', 'LEANING IN'), ("I'm busy, I have an attorney, and I don't trust you people.", 'STACKED')]
+# r9-r4: "If you call me again I'm reporting you" no longer reaches the model at all: the DNC route answers it (below).
 for said, mark in EXPECT:
     m = Model(reply('Okay. Who handles it now?', 'objection', 'situation'))
     res, st = run([T('Hi, this is the caller about the property.', 'you'), T(said)], m, asked=['a', 'b'])
     chk(mark in U(m), 'the expert move reaches the prompt: %s' % said[:45], st.get('expert'))
 m = Model(reply('Understood, I will make a note of it. Sorry for the bother, goodbye.', 'stop', 'close'))
 res, st = run([T("If you call me again I'm reporting you.")], m)
-chk(res.get('line', '').startswith('Understood') and len(m.bodies) == 1, 'a do-not-call in other words may end the call (no fold re-ask)', res)
+chk(res.get('line', '') == cs.AI_DNC_LINE[0] and len(m.bodies) == 0, 'a do-not-call in other words ends the call: fixed line, no model call (r9-r4)', res)
 m = Model(reply('Claro. Le habla Alejandro.', 'answer', 'opener'))
 res, st = run([T('Sorry, my English no good. Habla español?')], m)
 chk('Write the SAY line in Spanish.' in U(m), 'asking for Spanish switches the line to Spanish')
