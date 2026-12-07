@@ -251,8 +251,10 @@ res, st = run([T('The number you have dialed is not in service.', '')], m)
 chk(not m.bodies and res == {} and st.get('why') == 'dead_number', 'a dead number: nothing shown, no model call', st.get('why'))
 m = Model(reply('x'))
 res, st = run([T("He is not available, and I need to get off the phone.")], m)
-chk(len(m.bodies) == 1 and not res.get('vm'), 'a person saying "not available" is not a voicemail')
-chk('GETTING OFF THE PHONE' in U(m), 'and gets the one-breath time close move')
+chk(not res.get('vm') and res.get('line'), 'a person saying "not available" is not a voicemail')
+# 12-07 16:48: "HE is not available" is someone other than the owner: the not-the-owner line, no booking push.
+chk(st.get('third_party') == 1 and not m.bodies and 'advisor' not in res.get('line', ''),
+    'and, being someone other than the owner, gets the owner-contact line, not a booking', res)
 m = Model(reply('x'))
 res, st = run([T("Nope, nobody here by that name, wrong number.")], m)
 chk(not m.bodies and res.get('line') == cs.AI_WRONGNUM[0] and res.get('type') == 'stop', 'wrong number: the polite exit, no model call', res)

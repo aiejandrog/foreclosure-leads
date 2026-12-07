@@ -2344,6 +2344,86 @@ AI_DECEASED = ("I'm so sorry for your loss. Whoever is handling the house now sh
                "minutos con nuestro asesor, gratis. ¿Es usted?")
 AI_WRONGNUM = ("My apologies for the mix-up. If you know the owner, would you let them know Alejandro called about the property?",
                "Disculpe la confusión. Si conoce al dueño, ¿le podría avisar que Alejandro llamó por la propiedad?")
+# A GOODBYE ENDS THE COACH (call 12-07 16:48): "Have a good day. Bye." got a booking push. Words that end on a goodbye,
+# from either side, get no new line: the screen keeps what it has.
+_AI_BYE = re.compile(r"(?:good ?bye|\bbye(?:[\s,.-]*bye)*|have a (?:good|great|nice|blessed|wonderful) (?:day|night|one|evening|"
+                     r"afternoon|weekend)|take care|adi[oó]s|hasta luego|que (?:tenga|le vaya) (?:buen|bien)\w*(?: d[ií]a)?|"
+                     r"cu[ií]dese)[\s.!,]*$", re.I)
+
+# NOT THE OWNER ON THE PHONE (call 12-07 16:48): a relative answered, the coach asked them what the owner hopes happens
+# with the place, then pushed a booking. With anyone but the owner the only goal is the owner's number or a time he is
+# home: no foreclosure, court, bank or sale words, no questions about the owner's plans, no booking. Fixed lines, no
+# model call. A spouse is not on this list (often on title, the spouse route handles it); neither is someone who says
+# they handle the owner's affairs (the proxy route) or an heir (the deceased route).
+_TP_REL = r"(?:son|daughter|mom|mother|dad|father|brother|sister|cousin|nephew|niece|friend|girlfriend|boyfriend|aunt|uncle|roommate|grandson|granddaughter)"
+_AI_TP = re.compile(
+    r"who(?:'?s| is| are) (?:you|u) (?:calling|looking) for|calling for (?!my (?:husband|wife)\b)(?:\w+ ){0,2}\w+\?|"
+    r"\b(?!(?:sorry|um|uh|huh|hello|excuse|me|yes|yeah|ok|okay|and|with|from|calling|is|this|it|you|guys|company)\b)[a-z]+ who\?|"
+    r"\b(?:he|she)(?:'?s| is) not (?:here|home|available|in)\b|\b(?:he|she) (?:isn'?t|ain'?t) (?:here|home|available|in)\b|"
+    r"\b(?:he|she) (?:doesn'?t|don'?t|does not) live here|\b(?:he|she)(?:'?s| is) (?:at work|working|out right now|sleeping|asleep)\b|"
+    r"(?:can i|want me to|i can) take a message|i'?ll (?:let|tell) (?:him|her)\b|i'?ll give (?:him|her) the message|"
+    r"this is (?:his|her) " + _TP_REL + r"\b|i'?m (?:his|her) " + _TP_REL + r"\b|"
+    r"\bis (?:\w+ ){1,2}(?:there|around|available|home)\?|(?:couldn'?t|can'?t|could not) (?:really )?(?:get a ?hold of|reach) (?:him|her)\b|"
+    r"no est[aá] (?:aqu[ií]|en casa)|\b(?:[eé]l|ella) no (?:est[aá]|vive)|le (?:doy|paso) el mensaje|"
+    r"soy su (?:hij[ao]|herman[ao]|mam[aá]|madre|pap[aá]|padre|prim[ao]|sobrin[ao]|ti[ao]|amig[ao]|niet[ao])", re.I)
+_AI_TP_OWNER = re.compile(r"\b(?:speaking|this is (?:he|she|him|her)|that'?s me|it'?s me|i'?m the owner|i own (?:it|the house)|"
+                          r"soy yo|yo soy el due[nñ]o|yo soy la due[nñ]a)\b", re.I)
+_AI_TP_SKIP = re.compile(r"handles?|i handle|in charge|power of attorney|\bpoa\b|nursing home|hospital|pass(?:ed)? away|"
+                         r"deceased|\bdied\b|probate|falleci|muri[oó]", re.I)
+_AI_TP_GAVE = re.compile(r"\d{3}|number is|call (?:him|her) (?:at|on|after|before|tomorrow|tonight|later)|"
+                         r"(?:he|she)(?:'?s| is|'?ll be| will be) (?:home|back|here|off) (?:at|around|after|by|later|tonight|tomorrow)|"
+                         r"i'?ll (?:let|tell) (?:him|her)|i'?ll give (?:him|her)|le (?:aviso|digo|doy el mensaje)|su n[uú]mero es", re.I)
+_AI_TP_WHAT = re.compile(r"what(?:'?s| is) (?:this|it|that) (?:about|regarding|for)|what do you want|why do you need|"
+                         r"de qu[eé] se trata|para qu[eé]", re.I)
+_TP_PRON = {"him": ("him", "his", "is he"), "her": ("her", "her", "is she"), "them": ("them", "their", "are they")}
+_TP_PRON_ES = {"him": "él", "her": "ella", "them": "el dueño"}
+AI_TP_LINES = {
+    "ask": ("No problem. It's about {s} property, it's time-sensitive and it's not a sale. What's the best number to reach "
+            "{o}, or when {b} usually home?",
+            "No se preocupe. Es sobre su propiedad, es urgente y no es una venta. ¿Cuál es el mejor número para comunicarme "
+            "con {e}, o a qué hora suele estar?"),
+    "scam": ("You're right to be careful, I'm not asking you for anything. Just tell {o} Alejandro with Biscayne Solutions "
+             "Group called about {s} property, it's time-sensitive. What's the best way to reach {o}?",
+             "Hace bien en tener cuidado, no le estoy pidiendo nada. Solo dígale que Alejandro de Biscayne Solutions Group "
+             "llamó por su propiedad, es urgente. ¿Cuál es la mejor forma de comunicarme con {e}?"),
+    "thanks": ("Perfect, thank you. Just tell {o} Alejandro with Biscayne Solutions Group called about {s} property, it's "
+               "time-sensitive.",
+               "Perfecto, gracias. Solo dígale que Alejandro de Biscayne Solutions Group llamó por su propiedad, es urgente."),
+}
+
+
+def third_party(texts):
+    """True when the words so far say the person on the phone is not the owner (and nobody said 'speaking' after)."""
+    last = -1
+    for i, t in enumerate(texts):
+        if _AI_TP.search(t):
+            last = i
+        elif last >= 0 and _AI_TP_OWNER.search(t):
+            last = -1
+    return last >= 0
+
+
+def tp_line(texts, last_said, given, es=False):
+    """The fixed line for a non-owner on the phone, or "" when every one of them was already given."""
+    blob = " ".join(texts).lower()
+    he = len(re.findall(r"\b(?:he|him|his)\b", blob))
+    sh = len(re.findall(r"\b(?:she|her|hers)\b", blob))
+    p = "him" if he > sh else "her" if sh > he else "them"
+    o, s, b = _TP_PRON[p]
+    lines = {k: v[1 if es else 0].format(o=o, s=s, b=b, e=_TP_PRON_ES[p]) for k, v in AI_TP_LINES.items()}
+    if _AI_TP_GAVE.search(last_said):
+        order = ["thanks"]
+    elif _SIT_T["scam"].search(last_said.lower()) or _SIT_T["source"].search(last_said.lower()) or _AI_TP_WHAT.search(last_said):
+        order = ["scam", "thanks"]
+    else:
+        order = ["ask", "scam", "thanks"]
+    seen = " ".join(" ".join(str(g or "").split()).lower() for g in given)
+    for k in order:
+        if lines[k].lower()[:60] not in seen:
+            return lines[k]
+    return ""
+
+
 # A final that ends on a word that needs the next one ("tomorrow at", "around the"): the rest is coming.
 _AI_DANGLING = re.compile(r"(?:^|(?<=\s))(?:at|around|the|an|a|my|until|till|til|between)[\s,.]*$", re.I)
 
@@ -2429,7 +2509,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     dead model must not touch the call."""
     st = stat if stat is not None else {}
     st.update(deadline=time.monotonic() + AI_BUDGET, tries=0, err="", why="")
-    for _k in ("late", "late_keep", "capped", "cap_won", "dnc", "deceased_fixed", "endorse", "nonum"):
+    for _k in ("late", "late_keep", "capped", "cap_won", "dnc", "deceased_fixed", "endorse", "nonum", "bye", "third_party"):
         st.pop(_k, None)
     key = venice_key()
     if not key:
@@ -2645,6 +2725,11 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
     if _voiced == len(rows) - 1 and last_said.rstrip().endswith("?"):
         st["why"] = "wait"
         return done({})
+    # A GOODBYE (12-07 16:48), from either side: no new line. A voicemail greeting that signs off still gets its line.
+    if _AI_BYE.search(last_said) and not (not rows[-1].startswith("CALLER")
+                                          and (_AI_VM.search(last_said) or _AI_SCREEN.search(last_said))):
+        st["why"], st["bye"] = "goodbye", 1
+        return done({})
     if not rows[-1].startswith("CALLER"):
         # VOICEMAIL, IVR, SCREENERS (12-07 audit: the opener answered 20 of 60 first fires, "forwarded to voicemail"
         # among them). Fixed lines, no model call.
@@ -2677,6 +2762,21 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
         res = {"line": AI_BK_FILED[1 if str(lang).lower().startswith("es") else 0], "step": "close",
                "of": len(AI_STEPS), "type": "stop", "heard": last_said[:200]}
         res["n"] = AI_STEP_IDS.index("close") + 1
+        res["name"] = AI_STEPS[res["n"] - 1][1]
+        return done(res)
+    # NOT THE OWNER (12-07 16:48): get the owner's number or a time, nothing else. Fixed lines, no model call.
+    _texts = [r.split(": ", 1)[-1] for r in rows]
+    if third_party(_texts) and not _AI_TP_SKIP.search(" ".join(_texts[-4:])):
+        st["third_party"], st["lane"], st["lane_why"] = 1, "fixed", "third_party"
+        if rows[-1].startswith("CALLER"):
+            st["why"] = "wait"
+            return done({})
+        _tp = tp_line(_texts, last_said, prior + [shown], _es)
+        if not _tp:
+            st["why"] = "third_party_done"
+            return done({})
+        res = {"line": _tp, "step": "situation", "of": len(AI_STEPS), "type": "answer", "heard": last_said[:200]}
+        res["n"] = AI_STEP_IDS.index("situation") + 1
         res["name"] = AI_STEPS[res["n"] - 1][1]
         return done(res)
     if not rows[-1].startswith("CALLER"):
