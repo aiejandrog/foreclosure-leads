@@ -404,7 +404,7 @@ with tempfile.TemporaryDirectory() as d:
         n3 = len(AI['seen']); AI['reply'] = ['HEARD: x\nTYPE: question\nSTEP: close\nSAY: The lender who does the work pays us a referral, so it is free to you.',
                                              'HEARD: x\nTYPE: question\nSTEP: close\nSAY: You are right, nobody works for free. The consultation is free and you never pay up front. When can he call you?']
         j12 = suggest([{'spk': '', 'text': 'Nobody works for free. We have no money to pay you guys.'}])[1]
-        chk('THEY ASKED HOW WE GET PAID' in ALLMSG(AI['seen'][n3]) and 'referral' not in j12.get('line', '')
+        chk('HOW WE GET PAID, OR SAID THEY HAVE NO MONEY' in ALLMSG(AI['seen'][n3]) and 'referral' not in j12.get('line', '')
             and j12.get('line', '').startswith('You are right') and len(AI['seen']) == n3 + 2,
             'how we get paid: the model gets the facts, and an invented answer (a referral) is thrown away and asked again: %s' % j12.get('line'))
         AI['reply'] = ['HEARD: x\nTYPE: question\nSTEP: close\nSAY: The attorney pays us a commission.'] * 2
