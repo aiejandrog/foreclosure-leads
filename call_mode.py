@@ -5097,6 +5097,39 @@ function _numList(r){
   }
   return h + _dncRows(r) + '</div>';
 }
+/* MARK TEXTED (2026-12-08, Alejandro: "sometimes the text goes over the systems pipeline and we can't mark
+   text"). A text sent from the phone's own messages app, Quo, or a composer that never came back to this
+   page left no record, so the lead read as never-texted and the cadence and FTSA count missed it. One tap
+   records it for the number on the dial button: a text touch (src manual, mk text, ph4) plus the bridge's
+   text ledger as confirmed. It sends nothing. Once per number per day; the button then reads as done. */
+function _txMarkedToday(r, d){
+  var p4 = String(d||'').replace(/\D/g,'').slice(-4), td = today();
+  return ((notes[r.c]||{}).touches||[]).some(function(t){
+    return t.d === td && t.ch === 'text' && !_inbound(t) && (!t.ph4 || String(t.ph4) === p4); });
+}
+function _txMarkBtn(r, d){
+  if(!d) return '';
+  if(_txMarkedToday(r, d)) return '<div class="nc" id="txmark" style="margin:6px 0">&#10003; Text logged today for '+fmt(d)+'</div>';
+  return '<button type="button" class="ghost" id="txmark" style="display:block;width:100%;min-height:44px;margin:8px 0 4px;border-radius:12px;'
+    + 'border:1px solid #4aa3ff;background:#12284d;color:#bcdcff;font-size:15px;font-weight:700;touch-action:manipulation">'
+    + '&#128172; I texted '+fmt(d)+' &mdash; mark texted</button>';
+}
+function _wireTxMark(r, d){
+  var b = $('txmark'); if(!b || b.tagName !== 'BUTTON') return;
+  b.onclick = function(){
+    if(_txMarkedToday(r, d)){ toast('Already logged today'); return; }
+    var nn = notes[r.c] = notes[r.c] || {status:'', note:''};
+    nn.touches = nn.touches || [];
+    nn.touches.push({d:today(), ts:nowTS(), tsu:Date.now(), ch:'text', src:'manual', mk:'text',
+      ph4:String(d).replace(/\D/g,'').slice(-4), out:'Texted '+fmt(d)+' outside Call Mode (logged by hand)', by:caller()});
+    touched = true;
+    try{ _FCGEN++; }catch(e){}
+    saveNotes(); try{ queueSync(); }catch(e){}
+    callTextLedger(r, d, true, 'manual', 'manual', '');
+    if(!_ftsaCapToast(nn)) toast('✓ Marked texted — ' + fmt(d));
+    b.outerHTML = _txMarkBtn(r, d);
+  };
+}
 function _wireNumList(){
   var b = document.querySelectorAll('#app button.numrow');
   for(var j=0;j<b.length;j++){ b[j].onclick = function(){
@@ -10596,6 +10629,7 @@ function screenLead(){
        on these two it is "is <owner> home?" instead. */
     +     (_phSrcNote(r, phIdx) ? '<br><b>'+_phSrcNote(r, phIdx)+'</b>' : '')
     +     _dncNote(r)+'</div>'
+    +   _txMarkBtn(r, d)
     +   _numChecks(r, phIdx)
     +   _numList(r)
     +   pasteBlock(r)
@@ -10615,6 +10649,7 @@ function screenLead(){
   // Render the outcome screen SYNCHRONOUSLY on tap and let the tel: navigation proceed. iOS
   // backgrounds the tab the instant the dialer opens; painting after would never happen.
   _wirePaste(r);
+  _wireTxMark(r, d);
   _wireNumList();
   $('dial').addEventListener('click', function(){
     // A dial IS work in progress. `touched` used to be set only on the first LOGGED outcome, so a
@@ -11094,7 +11129,12 @@ function screenOutcome(){
      the after-call panel with the text, callbacks and the paste box. */
   var _fk = _fastNextPh(r, phIdx);
   var _fto = _fk >= 0 ? ('number ' + (_fk + 1) + ' of ' + r.p.length) : 'next lead';
+  /* WE SPOKE, FIRST AND GREEN (2026-12-08, Alejandro: "make it super easy to not miss ... to log that we
+     spoke to this person"). Talked sat in the full outcome grid under the script and the file box, so a
+     real conversation was the one outcome that took scrolling to log. This proxies the grid's own Talked
+     button: same logOutcome, same after-call panel (callback time, notes, text). */
   var fast = '<div class="ocfast">'
+    + '<button class="big" id="ocspoke" style="background:#2e7d32;border-color:#43a047;color:#fff">&#10003; We spoke &mdash; log the conversation</button>'
     + '<button class="big" data-fast="noanswer">No answer &rarr; ' + _fto + '</button>'
     + (_vmHold(r, phIdx) ? '' : '<button class="big" data-fast="voicemail">Left voicemail &rarr; ' + _fto + '</button>')
     + '<button class="ghost" id="ocjump">Other outcome &darr; callback, appointment, no, wrong</button>'
@@ -11131,6 +11171,10 @@ function screenOutcome(){
     window._tapShieldUntil = Date.now() + 400;
     _ocPendClear();
     screenLead();
+  };
+  if($('ocspoke')) $('ocspoke').onclick = function(){
+    var t = document.querySelector('.oc button[data-oc="talked"]');
+    if(t && !t.disabled) t.click();
   };
   if($('ocjump')) $('ocjump').onclick = function(){
     var g = document.querySelector('.oc');
