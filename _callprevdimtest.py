@@ -243,7 +243,7 @@ FNS = ('isBalloon', 'liveDays', 'isEquity', 'hardSuppressed', '_wasLp', 'noState
        'routeBlock', 'esc', '_lkDigits', 'wpmNums', 'wprList', 'relKindNum', 'lkAsDial', '_eqUsd', '_tele24n',
        '_ymd', '_ymdAdd', '_ymdDiff', '_md', '_hm', 'reachedAt', 'bookOpen', 'letterSent', '_rowsByC',
        'routeLeftWhy', 'mailTo', '_whyLine', '_firstLast', '_ocWord', '_countyWord', 'recTimeline', 'recHolds',
-       'nextAct', 'prospectFacts', 'prospectPrompt', 'lastCall', 'agoTxt', 'screenRegistry', 'screenRecord')
+       'nextAct', 'prospectFacts', 'prospectPrompt', 'lastCall', 'agoTxt', 'screenRegistry', 'screenRecord', '_ringRows')
 VARS = ('ROUTE_KINDS', 'ROUTE_MAIL_MIN_DAYS', 'MAIL_AFTER_MISSES', 'MAIL_FOLLOWUP_DAYS', 'MAIL_KNOCK_AFTER_DAYS',
         'MAIL_LEFT_DAYS', 'SX_WORD', 'REACHED_OC')
 REGJS = ('function _heldNow(){ return false; }\nfunction optPhones(){ return {}; }\n'

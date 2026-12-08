@@ -263,7 +263,7 @@ pick = SRC[SRC.find('function _wireNumList('):SRC.find('/* WHICH LINE THE CALL G
 for bad in ('saveNotes', 'queueSync', 'dials.push', 'logOutcome', 'tel:', 'dialHref'):
     rec('picking a number never touches ' + bad, bad not in pick)
 
-FNS = ''.join(grab_fn(n) for n in ('esc', 'fmt', 'badSet', '_phSrcNote', '_wpChip', '_srcChip', '_lineChip', '_dncRows', '_numList', '_closedWithSale', 'isBalloon', 'liveDays', '_heldNow', '_lkDigits', 'wpContactName'))
+FNS = ''.join(grab_fn(n) for n in ('esc', 'fmt', 'badSet', '_phSrcNote', '_wpChip', '_srcChip', '_lineChip', '_dncRows', '_ringRows', '_numList', '_closedWithSale', 'isBalloon', 'liveDays', '_heldNow', '_lkDigits', 'wpContactName'))
 HARNESS = FNS + r"""
 var phIdx = 1, notes = {X: {badph: ['3055550104'], dials: [{ph4: '0101', oc: 'noans'}, {ph4: '0101', oc: 'vm'}]}};
 var r = {c: 'X', p: ['3055550103', '3055550101', '3055550102', '3055550104'], pw: 'o--h', pt: 'mlmm', ps: ['', '', '', 'hh']};

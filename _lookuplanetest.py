@@ -225,6 +225,32 @@ if sync_playwright:
     rec('a relative number on the do-not-call list does not promote its lead',
         not ro.get('dnc') and RELD['c'] in (ro.get('listed') or []), ro)
 
+print('\nPAGE: ONE CALL SHOWS AS ONE RING (Chromium)')
+# 2026-12-08: a synced-back 'pending' marker plus its outcome row showed "rung 2x" for one call.
+if sync_playwright:
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get('PW_CHROMIUM') or None)
+        pg = b.new_page()
+        gerrs = []
+        pg.on('pageerror', lambda e: gerrs.append(str(e)))
+        pg.goto('file://' + path)
+        pg.wait_for_timeout(500)
+        go = pg.evaluate("""() => {
+          const r = {c: 'RING-1', p: ['3055550101', '3055550102'], r: ['', ''], o: 'X', a: ''};
+          notes = {'RING-1': {dials: [
+            {d: '2026-12-07', tsu: 1000, ph4: '0101', oc: 'pending'},
+            {d: '2026-12-07', tsu: 2000, ph4: '0101', oc: 'noanswer', tsd: 1000},
+            {d: '2026-12-08', tsu: 3000, ph4: '0102', oc: 'noanswer'},
+            {d: '2026-12-08', tsu: 4000, ph4: '0102', oc: 'voicemail'}]}};
+          const h = _numList(r);
+          return {one: (h.match(/rung 1&times;/g) || []).length, two: (h.match(/rung 2&times;/g) || []).length,
+                  rows: _ringRows(notes['RING-1'].dials).length};
+        }""")
+        b.close()
+    rec('ring page loads without a script error', not gerrs, gerrs[:2])
+    rec('a pending marker plus its outcome counts as one ring; two real calls count as two',
+        go.get('one') == 1 and go.get('two') == 1 and go.get('rows') == 3, go)
+
 print('\nMORNING WORKER: FIND A NUMBER PANEL (Chromium)')
 if sync_playwright:
     import _balloonlanetest as BL

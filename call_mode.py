@@ -4997,10 +4997,22 @@ function _dncRows(r){
   }
   return h;
 }
+function _ringRows(dl){
+  var mk = {};
+  (dl||[]).forEach(function(x){ if(x && (x.oc==='pending' || x.oc==='redial') && +x.tsu) mk[+x.tsu] = 1; });
+  return (dl||[]).filter(function(x){
+    return x && (x.oc==='pending' || x.oc==='redial' || !(+x.tsd && mk[+x.tsd])); });
+}
 function _numList(r){
   var p = r.p||[]; if(p.length < 2 && !(r.dn||[]).length && !r.ws) return '';
   var bad = badSet(r), cnt = {};
-  (((notes[r.c]||{}).dials)||[]).forEach(function(x){ if(x && x.ph4) cnt[String(x.ph4)] = (cnt[String(x.ph4)]||0) + 1; });
+  /* ONE CALL, ONE RING (2026-12-08, Alejandro: "I ring these prospects once, and it shows up as I rang
+     them twice"). The dial tap writes a 'pending' marker and the outcome row carries its tap time (tsd);
+     logOutcome pops the marker, but a teammate's or the board's older copy merges it back (_mergeLead
+     unions dials), so one call counted twice here. Same rule as _dialTaps: an outcome row whose tsd is
+     a marker still in the list is that marker's outcome, not a second ring. */
+  _ringRows((notes[r.c]||{}).dials).forEach(function(x){
+    if(x.ph4) cnt[String(x.ph4)] = (cnt[String(x.ph4)]||0) + 1; });
   var nwp = 0; for(var j=0;j<p.length;j++){ if(r.pw!=null && String(r.pw).charAt(j)==='o') nwp++; }
   var reason = '', wpStatus;
   if(r.ws==='mismatch') reason = 'Whitepages cache: property evidence rejected — parcel mismatch';
@@ -9545,7 +9557,7 @@ function screenRegistry(){
       c: c, ts: lc.ts, by: lc.by, out: lc.out,
       who: (row && (row.o || row.f)) || (n.owner || ''),
       addr: (row && row.a) || '',
-      n: (((n.dials||[]).length) || ((n.touches||[]).filter(function(t){return t.ch==='call';}).length) || 1),
+      n: ((_ringRows(n.dials).length) || ((n.touches||[]).filter(function(t){return t.ch==='call';}).length) || 1),
       status: n.status || ''
     });
   });

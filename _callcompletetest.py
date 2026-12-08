@@ -73,7 +73,7 @@ rec('the block never fetches, posts, or touches a ledger, status, dial list or p
                                'dntph', 'optout', '.no =', 'wpe')))
 
 FNS = ''.join(grab_fn(n) for n in ('_inbound', 'lastCall', 'lastOutreach', '_replyOpen', '_contactTier', '_histWhy',
-                                   '_viewOf', 'hardSuppressed', '_tele24n', 'screenRegistry', 'agoTxt'))
+                                   '_viewOf', 'hardSuppressed', '_tele24n', 'screenRegistry', 'agoTxt', '_ringRows'))
 HARNESS = r"""
 var store = {}, __fetch = [], __toasts = [], __saves = 0, __syncs = 0, _FCGEN = 0, SCREEN = 'lead';
 var localStorage = {getItem:function(k){return k in store ? store[k] : null;}, setItem:function(k,v){store[k]=String(v);}};
