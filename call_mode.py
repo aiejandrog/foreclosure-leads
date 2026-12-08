@@ -7366,6 +7366,9 @@ var SCREEN='lead';
    _MOVE, which render() spends once. screenLead() still runs its own do-not-contact and teammate
    checks on the lead it keeps. */
 var _MOVE = 0, _PAINT = null, _SIDEUP = null;
+/* A lead opened from the search outside the dial queue (_flForceOpen). Background repaints keep it on
+   screen; any deliberate move (Next, a lane, another lead: _MOVE) lets it go. */
+var _FORCEC = null;
 function _callOpen(r){
   try{
     if(!r || hardSuppressed(r)) return false;
@@ -7409,6 +7412,10 @@ function render(){
   }
   var P=pool();
   var _mv = _MOVE; _MOVE = 0;
+  if(typeof _FORCEC !== 'undefined'){
+    if(_mv) _FORCEC = null;
+    else if(_FORCEC && cur && cur.c === _FORCEC){ screenLead(); return; }
+  }
   if(!_mv && cur && _PAINT && _PAINT.i === i && _PAINT.l === lane && _PAINT.v === QVIEW && _callOpen(cur)
      && !P.some(function(x){ return x.c === cur.c; })){
     _clmTake(cur.c); wfResume(); screenLead(); return;      // see THE CALL STILL UP
@@ -13438,6 +13445,33 @@ function flClose(){
   try{ if(!_FLSHEET) document.getElementById('sheet').classList.remove('hid'); }catch(e){}
   _sideBack();
 }
+/* THE WHOLE CARD FROM THE SEARCH (2026-12-08, Alejandro: "when i search them up i need to be able to go on
+   it without issues i want the whole card to appear"). A lead called a minute ago, or resting between
+   cadence touches, opened as a read-only "Held: called 1m ago" stub. A dial row held only by those soft
+   holds now opens its full card. What still opens the read-only detail: do-not-contact / opt-out / stay /
+   dead (hardSuppressed), every number marked bad, a teammate on it right now (claim), the other caller's
+   half of the split (seat), and leads with no dial row. screenLead() asks hardSuppressed() again at paint, so this loosens nothing there. */
+function _flForceOk(e){
+  if(!e || !e.dial || !e.r) return false;
+  if(hardSuppressed(e.r)) return false;
+  if((e.r.p || []).length && nextLivePh(e.r, 0) < 0) return false;
+  if(!(e.r.p || []).length) return false;
+  if(_clmOwner(e.c)) return false;
+  if(!_seatMine(e.r)) return false;              /* the team split: the other caller's lead stays read-only */
+  return true;
+}
+function _flForceOpen(e){
+  var r = e.r;
+  try{ document.getElementById('sheet').classList.remove('hid'); }catch(_e){}
+  _SIDEUP = null; LKFROM = null; BLANE = null; SCREEN = 'lead';
+  _FORCEC = e.c; _PKPIN = e.c;
+  cur = r; phIdx = 0; _PHPICK = '';
+  var lv = nextLivePh(r, 0); if(lv >= 0) phIdx = lv;
+  try{ renderSheet(r); }catch(_e){}
+  try{ _clmTake(r.c); }catch(_e){}
+  screenLead();
+  try{ window.scrollTo(0, 0); }catch(_e){}
+}
 /* Tap a result. Status is re-read at the tap: a claim or an opt-out may have landed since the list
    was drawn. */
 function flOpen(e){
@@ -13446,9 +13480,12 @@ function flOpen(e){
     try{ document.getElementById('sheet').classList.remove('hid'); }catch(_e){}
     _SIDEUP = null; LKFROM = null; SCREEN = 'lead';
     _openCase(e.c);
-    if(!(cur && cur.c === e.c)) flDetail(e);      /* _openCase refused it: say why, read-only */
+    if(!(cur && cur.c === e.c)){                  /* _openCase refused it (cooling down, the list moved) */
+      if(_flForceOk(e)) _flForceOpen(e); else flDetail(e);
+    }
     return;
   }
+  if(st.k === 'held' && _flForceOk(e)){ _flForceOpen(e); return; }
   if(st.k === 'lk'){
     try{ document.getElementById('sheet').classList.remove('hid'); }catch(_e){}
     _SIDEUP = null; LKFROM = null; LKEQ = false; LKSALE = false; LK30 = false; LKFOCUS = e.c;
