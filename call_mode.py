@@ -9190,6 +9190,28 @@ function pasteBlock(r){
     + wpcBtn(r.c)
     + '</div>';
 }
+/* THE PASTE BEFORE THE BOX FLATTENED IT (2026-12-08). Every paste box here is a one-line <input>, and the
+   browser strips the line breaks out of anything pasted into one: a whole Whitepages page arrived as one
+   run-on line, wpParse (which reads it line by line) found nothing, and the box read it as one email
+   ("Email addresstomq_owner@...ann") or as too many numbers. The raw text is kept per box, keyed by id or
+   data-c so a repaint of the list keeps it, and _rawOf() hands it back while the box still holds that
+   paste (same characters once whitespace is ignored). Typing over it drops it. Nothing is stored. */
+var _RAWP = {};
+function _rawKey(el){ return el ? (el.id || ('c:' + (el.getAttribute('data-c') || ''))) : ''; }
+function _rawSet(el, t){ if(el) _RAWP[_rawKey(el)] = String(t == null ? '' : t); }
+function _rawOf(el){
+  if(!el) return '';
+  var v = String(el.value || ''), raw = _RAWP[_rawKey(el)];
+  if(raw && (raw.indexOf(String.fromCharCode(10)) >= 0 || raw.indexOf(String.fromCharCode(13)) >= 0) && raw.replace(/\s+/g, '') === v.replace(/\s+/g, '')) return raw;
+  return v;
+}
+if(typeof document !== 'undefined') document.addEventListener('paste', function(ev){
+  try{
+    var el = ev.target; if(!el || el.tagName !== 'INPUT') return;
+    var t = ev.clipboardData && ev.clipboardData.getData('text');
+    if(t) _rawSet(el, t);
+  }catch(e){}
+}, true);
 function _wirePaste(r){
   wireWpcBtns();
   Array.prototype.forEach.call(document.querySelectorAll('.pastecall .mlone'), function(b){
@@ -9198,8 +9220,30 @@ function _wirePaste(r){
   var inp = $('pcnum'), go = $('pcgo'), why = $('pcwhy'), clip = $('pcclip'), sv = $('pcsave');
   if(!inp || !go) return;
   var base = why ? why.innerHTML : '';
-  function isMail(){ return MAIL_OK && String(inp.value||'').indexOf('@') >= 0; }
+  /* A WHOLE WHITEPAGES PAGE IN THIS BOX (2026-12-08, Carlos: copies the entire page, presses paste and go,
+     gets an error). This box read every paste as one number or one email: a page carries several numbers
+     ("N numbers in what you pasted. Paste one number at a time.") and an '@' (so it tried to email the
+     whole page), and the button stayed off. Only Find a number ran the page reader. Now a page here goes
+     through the same capture (_wpCaptureItems -> wpcSave): owner numbers join this lead and the first one
+     lands on the dial button, relatives are kept call only, owner emails are saved. */
+  function capItems(){ return _wpCaptureItems(r, _rawOf(inp)); }
+  function capSave(items){
+    _wpcRemember(r.c, items);
+    WPC = {c:r.c, items:items, back:function(){ SCREEN = 'lead'; screenLead(); }, from:'card', txt:_rawOf(inp)};
+    wpcSave(r.c);
+  }
+  function isMail(){ return MAIL_OK && String(inp.value||'').indexOf('@') >= 0 && !capItems(); }
   function upd(){
+    var _cap = capItems();
+    if(_cap){
+      var _np = 0, _ne = 0; _cap.forEach(function(it){ if(it.k !== 'x'){ if(it.t === 'e') _ne++; else _np++; } });
+      go.disabled = !(_np + _ne);
+      go.textContent = 'Save the Whitepages page (' + _np + ' number' + (_np === 1 ? '' : 's') + ', ' + _ne + ' email' + (_ne === 1 ? '' : 's') + ')';
+      go.className = 'pcgo';
+      if(sv) sv.style.display = 'none';
+      if(why){ why.innerHTML = 'Whole Whitepages page: owner numbers go on this lead (the first one on the dial button), relatives are kept call only.'; why.className = 'pcnote'; }
+      return;
+    }
     if(isMail()){
       var e = mailCheck(r, inp.value);
       go.disabled = !e.addr || !!e.why;
@@ -9224,10 +9268,10 @@ function _wirePaste(r){
   inp.addEventListener('paste', function(){ setTimeout(upd, 0); });
   inp.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' && !go.disabled){ ev.preventDefault(); go.click(); } });
   if(clip) clip.onclick = function(){
-    navigator.clipboard.readText().then(function(t){ inp.value = t || ''; upd(); })
+    navigator.clipboard.readText().then(function(t){ inp.value = t || ''; _rawSet(inp, t || ''); var _ci = capItems(); if(_ci){ capSave(_ci); return; } upd(); })
       .catch(function(){ inp.focus(); toast('Long-press the box and choose Paste'); });
   };
-  go.onclick = function(){ if(isMail()) screenMail(r, inp.value); else pasteCall(r, inp.value); };
+  go.onclick = function(){ var _ci = capItems(); if(_ci){ capSave(_ci); return; } if(isMail()) screenMail(r, inp.value); else pasteCall(r, inp.value); };
   if(sv) sv.onclick = function(){ if(!isMail()) pasteSave(r, inp.value); };
 }
 /* Save a checked pasted number on this lead (notes.wpm, the board's phone box when empty, the dial
@@ -12460,7 +12504,23 @@ function _wireAfterPaste(r, back){
   var inp = $('apnum'), go = $('apgo'), why = $('apwhy'), clip = $('apclip');
   if(!inp || !go) return;
   var base = why ? why.innerHTML : '';
+  /* a whole Whitepages page: same capture as the card's box (_wirePaste, 2026-12-08). It lands on the
+     card with the first owner number on the dial button. */
+  function capItems(){ return _wpCaptureItems(r, _rawOf(inp)); }
+  function capSave(items){
+    _wpcRemember(r.c, items);
+    WPC = {c:r.c, items:items, back:back || null, from:'card', txt:_rawOf(inp)};
+    wpcSave(r.c);
+  }
   function upd(){
+    var _cap = capItems();
+    if(_cap){
+      var _np = 0, _ne = 0; _cap.forEach(function(it){ if(it.k !== 'x'){ if(it.t === 'e') _ne++; else _np++; } });
+      go.disabled = !(_np + _ne);
+      go.textContent = 'Save the Whitepages page (' + _np + ' number' + (_np === 1 ? '' : 's') + ', ' + _ne + ' email' + (_ne === 1 ? '' : 's') + ')';
+      if(why){ why.innerHTML = 'Whole Whitepages page: owner numbers go on this lead, relatives are kept call only.'; why.className = 'pcnote'; }
+      return;
+    }
     var v = pasteCheck(r, inp.value), k = -1;
     if(v.num && !v.why){
       for(var j=0;j<(r.p||[]).length;j++) if(String(r.p[j]).replace(/\D/g,'').slice(-10) === v.num) k = j;
@@ -12476,10 +12536,11 @@ function _wireAfterPaste(r, back){
   inp.addEventListener('paste', function(){ setTimeout(upd, 0); });
   inp.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' && !go.disabled){ ev.preventDefault(); go.click(); } });
   if(clip) clip.onclick = function(){
-    navigator.clipboard.readText().then(function(t){ inp.value = t || ''; upd(); })
+    navigator.clipboard.readText().then(function(t){ inp.value = t || ''; _rawSet(inp, t || ''); var _ci = capItems(); if(_ci){ capSave(_ci); return; } upd(); })
       .catch(function(){ inp.focus(); toast('Long-press the box and choose Paste'); });
   };
   go.onclick = function(){
+    var _ci = capItems(); if(_ci){ capSave(_ci); return; }
     var s = _savePasted(r, inp.value); if(!s) return;
     if(!s.was) toast('Saved ' + fmt(s.num) + ' on this lead');
     nextNumPrompt(r, s.k, back);
@@ -13129,7 +13190,7 @@ function wire(){
   Array.prototype.forEach.call(document.querySelectorAll('button.lkadd'), function(b){
     b.onclick=function(){ var c = b.getAttribute('data-c');
       var inp = document.querySelector('input.lknum[data-c="' + c.replace(/"/g, '') + '"]');
-      var v = inp ? inp.value : '';
+      var v = inp ? _rawOf(inp) : '';
       /* EMAIL FROM THE LOOKUP LIST (2026-10-26, Alex: "enable personalized manual emailing with pre
          template email"). An address goes to the same templated composer and the same mailCheck as a
          dial card (opt-out, hard no, do-not-contact hold, reply on file, three-email ladder, bounce
