@@ -234,6 +234,7 @@ code{color:var(--accent)}
     <input id="q2" placeholder="Switch lead…" title="Switch lead: type a case number, street or name and press Enter. The call on screen is saved and this lead loads" style="width:230px;min-width:0;padding:5px 8px;border-radius:6px;border:1px solid #2a3a4a;background:#0d1520;color:#e6edf3;font:inherit" onkeydown="if(event.key==='Enter') Coach.switchTo()">
     <a href="/calls" target="_blank" rel="noopener" title="Every recorded call: transcript, audio, outcome, and a button that opens the folder" style="padding:5px 10px;border-radius:6px;text-decoration:none;background:#c6a14b;color:#14203a;border:1px solid #c6a14b;font-weight:700">&#128193; Recordings</a>
     <button title="Save what is on screen and start a clean call on the same lead (R)" style="border-color:#4aa3ff;color:#bfe0ff" onclick="Coach.newCall()">New call (R)</button>
+    <button title="Throw this recording away (nothing saved, it drops off the calls list) and start a fresh one on the same lead (X)" style="border-color:#e07b6a;color:#f2b8ad" onclick="Coach.discardCall()">Discard &amp; start over (X)</button>
     <button id="pausebtn" title="Hide the coach card and stop new prompts (P)" onclick="Coach.pauseCoach()">Pause coach (P)</button>
     <button title="The last things they said (C)" onclick="Coach.catchUp()">Catch me up (C)</button>
     <button onclick="Coach.back()">&larr; Back (B)</button>
@@ -350,6 +351,7 @@ code{color:var(--accent)}
     </div>
     <div class="row" style="justify-content:center">
       <button onclick="Coach.finish('')">Skip &mdash; just save</button>
+      <button style="border-color:#e07b6a;color:#f2b8ad" onclick="Coach.discardCall()">Discard this recording &amp; start a new one</button>
     </div>
   </div>
 </div>
@@ -2111,6 +2113,7 @@ function enterApp(){
     else if(k==='b') back();
     else if(k==='escape') stop();
     else if(k==='r') newCall();
+    else if(k==='x') discardCall();
     else if(k==='d') dismissObjection();
     else if(k==='h') coachHide();
     else if(k==='p') pauseCoach();
@@ -2360,6 +2363,43 @@ function rollCall(outcome, nextCase, clear){
   if(rec&&rec.state!=='inactive'){ rec.onstop=function(){ setTimeout(after,300); }; rec.stop(); } else after();
   return true;
 }
+/* DISCARD & START OVER (2026-12-08, Alejandro: "delete this recording or don't proceed with this recording ...
+   just skip this one, creates a new recording"). A dead dial, a test, a wrong lead: the recording is thrown
+   away instead of saved. Its folder moves to call_sessions_discarded beside call_sessions (out of the calls
+   list, the grader and Recordings, still recoverable by hand), nothing goes to Call Mode, and a new
+   recording starts on the same lead with the mic and transcript connection left running. */
+function discardCall(){
+  if(S.plain||!S.sid||S.rolling) return;
+  if(!confirm('Discard this recording? It is not saved and nothing goes to Call Mode. A new recording starts right away.')) return;
+  S.rolling=true;
+  var old=S.sid; S.sid=null;            /* the recorder's last chunk has nowhere to go: dropped, not saved */
+  var rec=S.recorder; S.recorder=null;
+  resetCall();
+  $('dot').textContent='● discarding…';
+  var post=function(u,b){ return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}); };
+  var after=function(){
+    S.pending=[];
+    var t0=now();
+    (function wait(){
+      if(S.uploading&&now()-t0<6000) return setTimeout(wait,200);   /* let a chunk in flight land before the move */
+      S.pending=[];
+      post('/api/session/'+encodeURIComponent(old)+'/discard').then(function(r){ return r.ok; }).catch(function(){ return false; })
+      .then(function(ok){
+        if(!ok) alert('Could not discard the last recording; it is still in call_sessions/'+old+'. A new recording is starting anyway.');
+        var lead=S.lead||{};
+        return post('/api/session/start',{case:lead.case||null,address:lead.address||null,owners:lead.owners||null,auction:lead.auction||null,phone:null,consent_ack:true,caller:($('f_sender')||{}).value||''});
+      }).then(function(r){ return r.json(); }).then(function(j){
+        S.sid=j.session_id; if(S.stream) startRecorder(S.stream);
+        S.rolling=false; $('dot').textContent='● REC · new recording';
+        setTimeout(function(){ if(!S.rolling) $('dot').textContent='● REC'; },4000);
+      }).catch(function(){
+        S.rolling=false; $('dot').textContent='● not recording';
+        alert('A new recording could not start. Check call_coach_server.py is running, then press New call.');
+      });
+    })();
+  };
+  if(rec&&rec.state!=='inactive'){ rec.onstop=function(){ setTimeout(after,300); }; rec.stop(); } else after();
+}
 /* New call (R): same lead, clean screen. With words on screen the call is saved first; with none there
    is nothing to save. */
 function newCall(){
@@ -2432,7 +2472,7 @@ var _test={ wrapAsk:function(){ wrapAsk(); }, setLines:function(l){ S.lines=l; }
             state:function(){ return {cards:S.autoCards.length, fired:S.objFired, rf:S.rfFired,
                                       lines:S.lines.map(function(l){return [l.spk,l.text];})}; } };
 
-return {newCall:newCall,switchTo:switchTo,choose:choose,notThem:notThem,dropLead:dropLead,start:start,setSys:setSys,plain:plain,stop:stop,finish:finish,next:next,back:back,jump:jump,fill:fill,
+return {newCall:newCall,discardCall:discardCall,switchTo:switchTo,choose:choose,notThem:notThem,dropLead:dropLead,start:start,setSys:setSys,plain:plain,stop:stop,finish:finish,next:next,back:back,jump:jump,fill:fill,
         lookup:lookup,debounceLookup:debounceLookup,pick:pick,
         dismissObjection:dismissObjection,manualCard:manualCard,setLang:setLang,
         setKey:setKey,keepGoing:keepGoing,userNote:userNote,

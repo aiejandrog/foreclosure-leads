@@ -96,7 +96,7 @@ rec('...an empty answer stays empty', S.with_caller({}, 'Carlos') == {})
 
 page = open(os.path.join(HERE, 'call_coach_live.html'), encoding='utf-8').read()
 rec('the start screen has the Call recordings button', page.count('href="/calls"') >= 2 and 'Call recordings' in page)
-rec('the page sends Your name with every coach ask, the wrap-up, the saved session and the find-the-prospect lookup (12-07)', page.count("caller:($('f_sender')||{}).value||''") == 4)
+rec('the page sends Your name with every coach ask, the wrap-up, the saved session and the find-the-prospect lookup (12-07)', page.count("caller:($('f_sender')||{}).value||''") == 5)   # 5th: the new session after Discard & start over (12-08)
 rec('Your name is remembered on this computer', "localStorage.setItem('coachCaller'" in page and "localStorage.getItem('coachCaller')" in page)
 print('\n%d failure(s)' % len(FAILS) if FAILS else '\nall passed')
 sys.exit(1 if FAILS else 0)

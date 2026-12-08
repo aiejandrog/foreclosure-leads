@@ -15,6 +15,7 @@ same origin can accept the audio POST. One process, two jobs.
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import threading
@@ -3944,6 +3945,24 @@ def _sdir(sid):
     return d if os.path.isdir(d) else None
 
 
+def discard_session(sid):
+    """Move a session folder out of call_sessions into call_sessions_discarded (2026-12-08). Not a delete:
+    it leaves the calls list, Recordings and the grader, and stays recoverable by hand.
+    Only a name new_session() could have made: _sdir alone lets "." through, which is call_sessions itself."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{6}_[A-Za-z0-9-]{1,40}", str(sid or "")):
+        return None
+    d = _sdir(sid)
+    if not d:
+        return None
+    dest_root = SESSIONS.rstrip("\/") + "_discarded"
+    os.makedirs(dest_root, exist_ok=True)
+    dest = os.path.join(dest_root, sid)
+    if os.path.exists(dest):
+        dest += "_" + str(int(time.time()))
+    shutil.move(d, dest)
+    return dest
+
+
 def append_audio(sid, blob):
     d = _sdir(sid)
     if not d:
@@ -4331,6 +4350,19 @@ class Handler(BaseHTTPRequestHandler):
                 if m is None:
                     return self._send(404, {"error": "unknown session"})
                 return self._send(200, {"ok": True, "saved": bool(m)})
+            if verb == "discard":
+                own = ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT)
+                origin, site = self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site")
+                if (self.headers.get("Host") not in own or (origin and origin not in ["http://" + o for o in own])
+                        or (site and site != "same-origin")):
+                    return self._send(403, {"error": "same-origin only"}, private=True)
+                try:
+                    dest = discard_session(sid)
+                except OSError as e:
+                    return self._send(500, {"error": "move failed: %s" % e.__class__.__name__}, private=True)
+                if dest is None:
+                    return self._send(404, {"error": "unknown session"})
+                return self._send(200, {"ok": True}, private=True)
             if verb == "end":
                 m = end_session(sid, self._json_body())
                 if m is None:
