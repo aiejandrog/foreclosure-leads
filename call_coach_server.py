@@ -3677,6 +3677,11 @@ def _guess_seq(text, caller=""):
     return seq
 
 
+_GUESS_DIR = {"N": "N", "S": "S", "E": "E", "W": "W", "NE": "NE", "NW": "NW", "SE": "SE", "SW": "SW",
+              "NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W", "NORTHEAST": "NE", "NORTHWEST": "NW",
+              "SOUTHEAST": "SE", "SOUTHWEST": "SW"}
+
+
 def guess_lead(text, caller="", skip=()):
     """{"pick": card or None, "cands": [cards], "why": str} from what was said on the call so far.
     A NAME counts only when two of the owner's names are said together ("Joseph Riga", "Riga, Joseph", "Joseph A.
@@ -3716,12 +3721,26 @@ def guess_lead(text, caller="", skip=()):
                 if any(seq[j][0] in stoks for j in range(k + 1, min(len(seq), k + 6))):
                     addr = True
         sc = (2.0 if full else 0) + (2.5 if addr else 0)
+        # HOUSE NUMBER + ONE NAME (2026-12-08 call: "your property is 16951 Southwest?" with no street word, and
+        # only the owner's first name, heard as a close spelling). Weak on its own, so it is only OFFERED as a
+        # one-tap "is it this one?" and never auto-picks (see below).
+        hint = False
+        cdir = _GUESS_DIR.get((re.findall(r"[A-Z]+", str(c.get("address") or "").upper().split(",")[0]) or [""])[0], "")
+        if not sc and num and len(num) >= 4 and num in pos and cdir                 and any(_GUESS_DIR.get(seq[j][0]) == cdir for k in pos[num] for j in range(k + 1, min(len(seq), k + 3))):
+            heard = [w for w, cap in seq if cap and len(w) >= 4]
+            hint = any(w == t or (len(t) >= 4 and w[:4] == t[:4] and abs(len(w) - len(t)) <= 2)
+                       for t in ntoks for w in heard)
+            if hint:
+                sc = 1.0
         if sc:
             scored.append((sc, full, addr, c))
     if not scored:
         return {"pick": None, "cands": [], "why": "no_match"}
     scored.sort(key=lambda x: -x[0])
     best = scored[0]
+    if not (best[1] or best[2]):
+        weak = [s[3] for s in scored]
+        return {"pick": None, "cands": weak[:3] if len(weak) <= 3 else [], "why": "unsure"}
     second = scored[1][0] if len(scored) > 1 else 0
     if best[0] - second >= 1:
         return {"pick": best[3], "cands": [], "why": "address" if best[2] else "name"}

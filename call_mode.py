@@ -2648,6 +2648,10 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
         except (TypeError, ValueError):
             days = 9999
         is_lp = (d.get('st') == 'LP')
+        # FAMILY COURT IS NOT A FORECLOSURE (2026-12-08): a Miami-Dade -FC- lis pendens is a divorce filing on the
+        # home. lp_leads.py leaves them off now; this covers an lp_leads.json built before that.
+        if re.search(r'^\d{4}-\d{6}-FC-\d{2}$', case.upper()):
+            continue
         if is_bal:
             # the clock is the note's est. maturity (balloon_leads.py). Negative = past the 24-month
             # wall = HOTTEST, so it must not read as "auction already passed" below.
@@ -3220,7 +3224,47 @@ def call_rows(slim, optouts=None, deads=None, max_days=None, cap=400, lookup=Non
               'reaches the phone'
               % (total, len(out), len(head), n_fresh, len(out) - len(head) - n_fresh,
                  max(0, total - len(head) - n_fresh)))
-    return out[:cap], total
+    out = out[:cap]
+    _stamp_send_holds(out, lookup)
+    return out, total
+
+
+def _stamp_send_holds(rows, lookup=None):
+    """`tx0` = why the send bridge WILL refuse a text or email to this lead (2026-12-08, Alejandro: the
+    page offered "Send 1st text" and the bridge refused it with "case ... has no entry in
+    sale_history_cache.json"). Same predicate the bridge runs, stay_gate.check() on the local caches.
+    Only a refusal no send-time lookup can change is stamped: a verdict carrying bk_need / pacer_need
+    can still clear at send time (the bridge runs those searches), so it is left alone. Read-only, it
+    changes nothing about who is dialed; any failure stamps nothing and the bridge still decides."""
+    try:
+        import stay_gate
+        cache = os.path.join(HERE, 'sale_history_cache.json')
+    except Exception:
+        return 0
+    memo, n = {}, 0
+    for r in list(rows or ()) + list(lookup or ()):
+        c = (r.get('c') or '').strip()
+        if not c:
+            continue
+        if c not in memo:
+            try:
+                v = stay_gate.check(c, cache)
+            except Exception:
+                v = {'ok': True}
+            why = ''
+            if not v.get('ok') and not v.get('bk_need') and not v.get('pacer_need'):
+                if v.get('code') == stay_gate.UNVERIFIED and 'no entry' in str(v.get('why') or ''):
+                    why = 'the bankruptcy check has not read this case yet, so the send system refuses it.'
+                else:
+                    why = str(v.get('why') or v.get('code') or 'the bankruptcy check refuses it.')[:140]
+            memo[c] = why
+        if memo[c]:
+            r['tx0'] = memo[c]
+            n += 1
+    if n:
+        print('call mode: %d lead(s) marked call-only on the page: the send bridge stay check would refuse '
+              'a text or email to them' % n)
+    return n
 
 
 def stamp_ledger(rows, mail_log=None, text_log=None):
@@ -7695,7 +7739,7 @@ function lkAsDial(r, num){
            p:(num ? [num] : []), r:(num ? [''] : []), nl:1, sb:r.sb, pk:(r.pk || ('C' + r.c))};
   /* eqc / ab / ma (2026-11-11): the equity card, absentee flag and mailing address, so a No answer on a
      pasted number can route the lead to mail like any traced lead (noAnswerRoute). */
-  ['ag','aw','xf','lp','e','ct','fo','z','pl','pcs','bq','bu','ne','st','rp','le','ln','lt','lu','eqc','cm','v','ab','ma'].forEach(function(k){
+  ['ag','aw','xf','lp','e','ct','fo','z','pl','pcs','bq','bu','ne','st','rp','le','ln','lt','lu','eqc','cm','v','ab','ma','tx0'].forEach(function(k){
     if(r[k] !== undefined && r[k] !== null && r[k] !== '') o[k] = r[k]; });
   // dial rows carry st only for balloons; a tax deed keeps st so the text button picks the
   // tax-deed text (textFlags reads r.st === 'TD', and dial-row td is the back-taxes amount)
@@ -8701,6 +8745,7 @@ function mailCheck(r, raw){
   if(r.st === 'BAL') return {addr:addr, why:'Investor lane: the balloon email lives on the board. Use its Email button.'};
   var h = hardSuppressed(r);
   if(h) return {addr:addr, why:'Not emailed: ' + h};
+  if(r.tx0) return {addr:addr, why:'Not emailed: ' + r.tx0};
   /* SAME LIST, SAME HOLD (2026-10-26 audit). The do-not-contact list this page checks a text against
      is the one a homeowner email must clear too (CLAUDE.md: a stale or unreadable ledger blocks
      sends; the hold banner itself says "Email is held by the same list"). The card used to open the
@@ -10376,6 +10421,13 @@ function screenLead(){
   /* DIALED TODAY, NO OUTCOME. The one hole cooldown suppression cannot cover: a dial with no logged
      outcome starts no cooldown, so the lead resurfaces everywhere — which is exactly "why am I
      calling the same people". Say it on the card instead of letting it happen silently. */
+  /* CLOSED CASE, NO SALE DATE (2026-12-08 call: "your property is in preforeclosure" to an owner whose
+     case the clerk shows RECLOSED; she said it isn't, and hung up). lc stays dialable on purpose (closed
+     without a dismissal can mean judgment), but the opener must not assert a live foreclosure. */
+  if(r.lc && (r.xf || !String(r.x || '').trim() || r.lp))
+    who += '<div class="warnbar">The court shows this case <b>CLOSED</b>' + (r.cs ? ' (' + esc(r.cs) + ')' : '')
+      + ' and there is no sale date. It may already be resolved. Do not say it is in foreclosure. Ask: '
+      + '&ldquo;I saw a foreclosure case filed on the property. Did that get taken care of?&rdquo;</div>';
   var _n0 = notes[r.c]||{};
   var _dT = (_n0.dials||[]).filter(function(x){ return x.d===today(); }).length;
   var _oT = (_n0.touches||[]).some(function(t){ return t.d===today() && t.ch==='call'; });
@@ -12416,6 +12468,7 @@ function afterCall(r, o, nextC){
   var txt = '';
   if(hardSuppressed(r))     txt = '<div class="nc">This lead is suppressed ('+esc(hardSuppressed(r))+'). Do not text.</div>';
   else if(textingHeld())    txt = '<div class="nc">'+esc(textHoldWhy() || 'Texting is held — the do-not-contact list is stale.')+'</div>';
+  else if(r.tx0)            txt = '<div class="nc">No text: '+esc(r.tx0)+' Call only.</div>';
   else if(o.k==='badnum')   txt = '<div class="nc">Bad number &mdash; nothing to text here. Try their next number below.</div>';
   else if(dnt)              txt = '<div class="nc">This number is on the do-not-text list. Call only.</div>';
   else if(_gkcb)            txt = '<div class="nc">Someone other than the owner asked for this callback. Call back at that time, no text.</div>';

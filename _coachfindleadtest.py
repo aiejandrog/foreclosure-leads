@@ -40,7 +40,8 @@ CARDS = [card("T-1", "QUILLFEATHER, BARNABY", "4821 NW 7TH ST, MIAMI, FL 33126")
          card("T-3", "GONZALEZ, MARIA", "300 NE 2ND AVE, MIAMI, FL 33132"),
          card("T-4", "ZANZIBAR HOLDINGS LLC", "77 FLAGLER ST, MIAMI, FL 33130"),
          card("T-5", "THISTLEWOOD, JOSEPH", "5550 PINE TREE DR, MIAMI BEACH, FL 33140"),
-         card("T-6", "THISTLEWOOD, JOSEPH", "12 PINE TREE DR, MIAMI BEACH, FL 33140")]
+         card("T-6", "THISTLEWOOD, JOSEPH", "12 PINE TREE DR, MIAMI BEACH, FL 33140"),
+         card("T-7", "MARLOWE ZEPHYRINE", "16951 SW 147TH CT, MIAMI, FL 33187")]
 # a common surname: 60 different owners named PEREZ
 CARDS += [card("P-%d" % i, "PEREZ, NAME%d" % i, "%d NW %dTH ST, MIAMI, FL" % (100 + i, 10 + i)) for i in range(60)]
 ROWS = [("", c) for c in CARDS]
@@ -79,6 +80,14 @@ with mock.patch.object(cs, 'all_cards', lambda: ROWS):
     chk(not r['pick'] and not r['cands'], 'ordinary words match nothing', r)
     r = g("")
     chk(r['why'] == 'no_words', 'no words: nothing', r)
+    # 2026-12-08 call: house number + direction, no street word, and one name heard as a close spelling
+    r = g("Trying to get in contact with Zephyrin. Your property is 16951 Southwest? Yes.")
+    chk(not r['pick'] and [c['case'] for c in r['cands']] == ['T-7'],
+        'house number + matching direction + one close name: offered to tap, never attached', r)
+    r = g("Trying to get in contact with Zephyrin. Your property is 16951 Northeast? Yes.")
+    chk(not r['cands'] and not r['pick'], 'the wrong direction offers nothing', r)
+    r = g("Your property is 16951 Southwest? Yes.")
+    chk(not r['cands'] and not r['pick'], 'number + direction with no name heard offers nothing', r)
 
 # --- saved on the call
 tmp = tempfile.mkdtemp(prefix='coachfind_')

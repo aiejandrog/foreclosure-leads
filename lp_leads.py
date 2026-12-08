@@ -127,6 +127,7 @@ def build():
     npromoted = 0
     npbnocase = 0
     nnocase = 0
+    nfamily = 0
     out, seen = [], set()
     for lp in feed:
         case = str(lp.get('case') or '').strip()
@@ -144,6 +145,13 @@ def build():
                 continue
         if not usable_case(case):
             nnocase += 1
+            continue
+        # FAMILY COURT IS NOT A FORECLOSURE (2026-12-08). A Miami-Dade "-FC-" number is the family division:
+        # a divorce lis pendens on the marital home, recorded by one spouse against the other. It reached the
+        # dial list as a preforeclosure, the owner was told her house was in foreclosure ("I know my house is
+        # not in"), and sale_history never reads FC dockets, so every text and email was refused as unverified.
+        if re.search(r'^\d{4}-\d{6}-FC-\d{2}$', case.upper()):
+            nfamily += 1
             continue
         key = case or (owner + lp.get('date', ''))
         if key in seen:
@@ -357,6 +365,7 @@ def build():
         print(f'  palm beach: {npbnocase} row(s) with no CA/CC case number in the legal text, left off')
     # printed zero included, like the anchor line: "0 left off" and "the check stopped running"
     # are different facts
+    print(f'  family court: {nfamily} Miami-Dade -FC- (family division) lis pendens left off: a divorce filing, not a foreclosure')
     print(f'  case number: {nnocase} row(s) with no usable case number (placeholder or blank), left off '
           f'-- no docket, stay or bankruptcy check can key them')
     if addrs:

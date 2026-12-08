@@ -173,7 +173,14 @@ lead = {'case': '2026-000901-CA-01', 'owners': 'JOSE GARCIA', 'oname': 'JOSE GAR
         'auction': '2026-11-25', 'st': 'FC', 'pkey': 'pk901',
         'phones': ['3055550101', '3055550102', '3055550103'], 'phtype': ['mobile'] * 3,
         'phsrc': ['st', 'hh', 'nm'], 'phdnc': [False] * 3}
-rows, _ = call_mode.call_rows([lead])
+# The invented case is in no stay cache, so the real stay pre-check (_stamp_send_holds, 2026-12-08) would mark
+# it call-only; that has its own suite (_callsendholdtest). This one pins the hh / nm tags.
+_hold = call_mode._stamp_send_holds
+call_mode._stamp_send_holds = lambda *a, **k: 0
+try:
+    rows, _ = call_mode.call_rows([lead])
+finally:
+    call_mode._stamp_send_holds = _hold
 row = rows[0]
 tags = dict(zip(row['p'], row.get('ps') or [''] * len(row['p'])))
 rec('call_rows ships hh and nm for those numbers', tags.get('3055550102') == 'hh' and tags.get('3055550103') == 'nm'
