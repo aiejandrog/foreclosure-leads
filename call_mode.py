@@ -4931,8 +4931,8 @@ function _phSrcNote(r, i){
   /* A number he tagged Relative or Not sure on a paste box (notes.wpr) wins over its source tag. */
   var _rk = (typeof relKind === 'function') ? relKind(r, i) : '';   /* node tests extract this function alone */
   if(_rk === 'r') return 'RELATIVE of the owner (you tagged it). Ask only for ' + esc(r.on||'the owner') + ' to call you back: do not mention the foreclosure, the sale, the case or any amount. Calling relatives is NOT cleared by the attorney yet'
-    + (RELDIAL ? '.' : ': Call Mode does not dial it. Dial it on your phone, then tap the log button so the call counts.') + ' Call only, never texted.';
-  if(_rk === 'u') return 'You were not sure whose number this is. Ask for ' + esc(r.on||'the owner') + ' by name and confirm who you are speaking with before you mention the filing. Call only, never texted.';
+    + (RELDIAL ? '.' : ': Call Mode does not dial it. Dial it on your phone, then tap the log button so the call counts.') + '';
+  if(_rk === 'u') return 'You were not sure whose number this is. Ask for ' + esc(r.on||'the owner') + ' by name and confirm who you are speaking with before you mention the filing.';
   if(s==='wpm') return '';   /* notice removed 2026-11-17 (Alejandro) */
   if(s==='hh' && String(r.pw||'').charAt(i)==='o') return '';
   if(String(r.pw||'').charAt(i)==='l') return 'LIKELY the owner: Whitepages has the same first name and part of the surname. Confirm you are speaking with ' + esc(r.on||'the owner') + ' before you mention the filing.';
@@ -8349,10 +8349,10 @@ function _kindHtml(id){
 }
 function _kindWarn(k){
   if(k === 'r') return '<div class="warnbar" style="margin:6px 0 0">&#9888; RELATIVE: calling relatives is <b>not cleared by the attorney</b> yet. '
-    + 'Ask only for the owner to call you back. Do not say foreclosure, auction, sale, case or any amount to a relative. Call only, never texted.'
+    + 'Ask only for the owner to call you back. Do not say foreclosure, auction, sale, case or any amount to a relative.'
     + (RELDIAL ? '' : '<br><b>Call Mode will not dial it.</b> Dial it on your phone, then tap the log button so the call counts and gets an outcome.')
     + '</div>';
-  if(k === 'u') return '<div class="nc" style="margin-top:6px">Not sure whose: ask for the owner by name and confirm who you are speaking with before you mention the filing. Call only, never texted.</div>';
+  if(k === 'u') return '<div class="nc" style="margin-top:6px">Not sure whose: ask for the owner by name and confirm who you are speaking with before you mention the filing.</div>';
   return '';
 }
 function _wireKind(id, onChange){
@@ -11165,10 +11165,18 @@ function screenOutcome(){
           try{ _fastDnt = (JSON.parse(localStorage.getItem('fcDNT')||'[]')||[]).indexOf(num) >= 0; }catch(_de){}
           if(!_fastDnt) _fastDnt = ((notes[r.c]||{}).dntph||[]).indexOf(num) >= 0;
           var _fastClock = flClock();
-          var _txtOk = !hardSuppressed(r) && !textingHeld() && !_fastDnt && _fastClock.ok
-            && !relKind(r, phIdx) && ['hh','nm'].indexOf(String((r.ps||[])[phIdx]||'')) < 0;
+          /* ANY NUMBER IS TEXTABLE (2026-12-08, Alejandro: "make any number textable"). Relative, not sure,
+             household and name-only numbers no longer hide the button. What still does, each named: an
+             opt-out / stay on the lead, the do-not-text list, a stale do-not-contact list, FTSA hours, and a
+             case the bridge's stay check refuses (tx0). */
+          var _txWhy = hardSuppressed(r) ? 'this lead is suppressed (' + hardSuppressed(r) + ')'
+            : textingHeld() ? (textHoldWhy() || 'the do-not-contact list is not confirmed fresh')
+            : _fastDnt ? 'this number is on the do-not-text list'
+            : !_fastClock.ok ? 'it is ' + _fastClock.txt + ' in Florida; texting hours are 8:00 AM to 8:00 PM'
+            : r.tx0 ? r.tx0 : '';
+          var _txtOk = !_txWhy;
           var _textAction = _txtOk ? '<button class="ghost" id="fasttxt">Prefill text for '+fmt(num)+'</button>'
-            : '<div class="mut">Text unavailable for this number under the current checks.</div>';
+            : '<div class="mut">No text: ' + esc(_txWhy) + '</div>';
           $('app').innerHTML='<div class="card"><div class="addr">No answer logged</div>'
             +'<div class="own">'+fmt(num)+' &middot; '+_ch.msg+'</div>'
             +'<div class="afterlab">Quick follow-up for this number</div>'
@@ -12474,7 +12482,7 @@ function afterCall(r, o, nextC){
   else if(_gkcb)            txt = '<div class="nc">Someone other than the owner asked for this callback. Call back at that time, no text.</div>';
   /* RELATIVE / NOT SURE (2026-11-03): never texted from here, whatever the outcome. A text names the
      property and the case; a relative never asked about this homeowner's foreclosure. */
-  else if(typeof relKind === 'function' && relKind(r, phIdx)) txt = '<div class="nc">' + (relKind(r, phIdx) === 'r' ? 'Relative’s number' : 'Not confirmed whose number this is') + ': call only, never texted.</div>';
+  /* RELATIVE / NOT SURE text hold REMOVED 2026-12-08 (Alejandro: "make any number textable"). */
   /* WHITEPAGES TEXT GATE REMOVED 2026-11-13 (Alejandro). A Whitepages likely owner (pw 'l') and a
      number pasted off whitepages.com (ps 'wpm') used to be call-only until a call on it reached a
      person. Both are textable now without a prior call. Everything above still holds them when it
@@ -12486,10 +12494,7 @@ function afterCall(r, o, nextC){
      never asked about this homeowner's foreclosure. This panel had no such gate: the number card
      says "do not discuss the case with them" and the panel still offered the ladder text and every
      situational one. A LIKELY owner ('l', also tagged hh) is not held here: it is textable. */
-  else if(['hh','nm'].indexOf(String((r.ps||[])[phIdx]||'')) > -1 && String(r.pw||'').charAt(phIdx)!=='l')
-                            txt = '<div class="nc">' + ((r.ps||[])[phIdx]==='nm'
-                              ? 'Name-only match, may be a different person. Not the owner’s confirmed number: call only, no text.'
-                              : 'Household member, not the owner. A text would tell them about the filing: call only, no text.') + '</div>';
+  /* HOUSEHOLD / NAME-ONLY text hold REMOVED 2026-12-08 (Alejandro: "make any number textable"). */
   else if(!fl.ok)          txt = '<div class="nc">It is '+esc(fl.txt)+' in Florida. FTSA texting hours are 8:00 AM to 8:00 PM Eastern — this will be here in the morning.</div>';
   else if(sitKeys.length){
     _chips = '<div>' + sitKeys.map(function(k, ix){

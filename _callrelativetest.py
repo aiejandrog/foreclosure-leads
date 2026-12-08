@@ -134,6 +134,7 @@ JS = """async ([rows, cov, A, B]) => {
   o.after = SCREEN;
   /* this page has no bridge, so texting is held; release it here to reach the number gate */
   textingHeld = function(){ return false; };
+  delete cur.tx0;   /* the invented case has no stay read (that hold has its own suite, _callsendholdtest) */
   afterCall(cur, OUTCOMES.find(x => x.k === 'talked'), null);
   o.tx = !!document.getElementById('tx');
   o.txNote = /never texted/.test(document.getElementById('app').innerHTML);
@@ -220,7 +221,8 @@ rec('the call is one pending dial row tagged rel r', out['pending'] == '1|pendin
 rec('the outcome replaces it: still one dial, tagged', out['logged'] == '1|talked|r', out['logged'])
 rec('the touch is tagged rel r', out['touch'] == 'r', out['touch'])
 rec('talking to a relative does not mark the owner Contacted', out['status'] != 'Contacted', out['status'])
-rec('after-call: no text button, says never texted', out['after'] == 'after' and not out['tx'] and out['txNote'], out)
+# 2026-12-08 (Alejandro: "make any number textable"): a relative's number gets the text button now
+rec('after-call: text button offered on a relative number', out['after'] == 'after' and out['tx'] and not out['txNote'], out)
 rec('strip counts it as a dial and as the relative subset',
     'TODAY: 1' in out['strip'] and '1 to relatives' in out['strip'], out['strip'])
 rec('card for the relative number: button logs, does not dial',

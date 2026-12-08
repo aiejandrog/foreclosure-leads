@@ -116,8 +116,9 @@ res = run(cases)
 for outcome in ('noanswer', 'voicemail', 'talked', 'appt', 'callback', 'notint'):
     for tag in ('hh', 'nm'):
         x = res.get(tag + '/' + outcome, {})
-        rec('%s number, %s: no text button' % (tag, outcome), x.get('button') is False, x)
-rec('deed owner filed as a resident (ps hh) stays call-only, like the board', res.get('hh-resident-owner', {}).get('button') is False,
+        # 2026-12-08 (Alejandro: "make any number textable"): household and name-only numbers get the text too
+        rec('%s number, %s: text button offered' % (tag, outcome), x.get('button') is True, x)
+rec('deed owner filed as a resident (ps hh) is textable (2026-12-08)', res.get('hh-resident-owner', {}).get('button') is True,
     res.get('hh-resident-owner'))
 rec('an owner number still gets the ladder text', res.get('owner/noanswer', {}).get('button') is True, res.get('owner/noanswer'))
 rec('a lead with no ps array still gets the ladder text', res.get('owner/no-ps', {}).get('button') is True, res.get('owner/no-ps'))
@@ -137,8 +138,8 @@ rec('stale list still blocks an owner number', res.get('held+owner', {}).get('bu
 rec('FTSA cap removed 2026-11-17: 3 touches no longer block an owner number', 'FTSA cap' not in res.get('ftsa+owner', {}).get('txt', ''), res.get('ftsa+owner'))
 rec('bad number still blocks', 'Bad number' in res.get('badnum+owner', {}).get('txt', ''), res.get('badnum+owner'))
 rec('hours window still applies to an owner number', res.get('late+owner', {}).get('button') is False, res.get('late+owner'))
-rec('the household note names the reason', 'owner' in res.get('hh/noanswer', {}).get('txt', '').lower()
-    and 'call only' in res.get('hh/noanswer', {}).get('txt', '').lower(), res.get('hh/noanswer'))
+rec('a household number shows the text button, not a call-only note (2026-12-08)',
+    'call only' not in res.get('hh/noanswer', {}).get('txt', '').lower(), res.get('hh/noanswer'))
 
 # ---- GATEKEEPER CALLBACK (2026-11-11) --------------------------------------------------------------
 for k in ('gk/owner', 'gk/likely', 'gk/wpm'):
@@ -193,9 +194,9 @@ for i, n in enumerate(row['p']):
     rr['ps'] = [(row.get('ps') or [''] * len(row['p']))[i]]
     cases2.append({'name': n, 'r': rr, 'o': {'k': 'noanswer'}})
 res3 = run(cases2)
-rec('real row: owner number textable, household and name-only not',
-    res3.get('3055550101', {}).get('button') is True and res3.get('3055550102', {}).get('button') is False
-    and res3.get('3055550103', {}).get('button') is False, res3)
+rec('real row: owner, household and name-only numbers all textable (2026-12-08)',
+    res3.get('3055550101', {}).get('button') is True and res3.get('3055550102', {}).get('button') is True
+    and res3.get('3055550103', {}).get('button') is True, res3)
 
 print('\n%d failed' % len(fails) if fails else '\nALL PASS')
 sys.exit(1 if fails else 0)
