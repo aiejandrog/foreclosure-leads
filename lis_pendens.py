@@ -917,6 +917,11 @@ def main():
             # When the recorder returns the same case WITH one, that row is the better record: it is what
             # lp_resolve places a parcel from. Nothing else about an existing row is ever replaced.
             merged[k] = x
+        elif x.get('defendants') and not merged[k].get('defendants'):
+            # 2026-12-08: Palm Beach rows swept before the party split carry every defendant glued into
+            # `owner`. A re-sweep of the same filing heals only the party fields; enrichment stays.
+            for f in ('owner', 'defendants', 'plaintiff', 'parties'):
+                merged[k][f] = x.get(f)
     out = list(merged.values())
     from collections import Counter
     kinds = Counter(x['kind'] for x in out)

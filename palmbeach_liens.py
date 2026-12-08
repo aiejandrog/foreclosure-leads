@@ -356,6 +356,22 @@ def _cell(v):
     return re.sub(r'\s+', ' ', s).strip()
 
 
+_NAME_SEP = re.compile(r"<div[^>]*nameSep[ae]rator[^>]*>\s*</div>", re.I)
+
+
+def _cell_parties(v):
+    """Every party in a Landmark name cell, one per entry (2026-12-08). Landmark puts each party behind a
+    <div class='nameSeperator'></div>; _cell turns that tag into a space, so a Palm Beach lis pendens with
+    the homeowner, the HOA and a foundation as co-defendants read as ONE owner name. This keeps them apart."""
+    s = re.sub(r'^(nobreak_|legalfield_|hidden_|unclickable_)', '', str(v or ''))
+    out = []
+    for part in _NAME_SEP.split(s):
+        t = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', part)).strip()
+        if t:
+            out.append(t.upper())
+    return out
+
+
 def _js_ms(mmddyyyy):
     m = re.match(r'(\d{1,2})/(\d{1,2})/(\d{4})', (mmddyyyy or '').strip())
     if not m:
@@ -439,6 +455,7 @@ def gsr_rows_to_docs(rows):
         if not isinstance(row, dict):
             continue
         direct, reverse, dtype, dt, btype, book, page, inst, legal = _row_parties(row)
+        plist = {direct.upper(): _cell_parties(row.get('5')), reverse.upper(): _cell_parties(row.get('6'))}
         if not dtype and not dt:
             continue
         ms = _js_ms(dt)
@@ -460,6 +477,8 @@ def gsr_rows_to_docs(rows):
                 'Name': (name or '').upper(),
                 'Party': party,
                 'CrossPartyName': (cross or '').upper(),
+                'NameParties': plist.get((name or '').upper()) or [(name or '').upper()],
+                'CrossParties': plist.get((cross or '').upper()) or ([(cross or '').upper()] if cross else []),
                 'DocTypeDescription': (dtype or '').upper(),
                 'Consideration': '',  # Landmark grid has no consideration column
                 'RecordDate': f'/Date({ms})/' if ms else '',

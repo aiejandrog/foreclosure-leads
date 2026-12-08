@@ -231,6 +231,23 @@ def _dedupe(rows):
     return list(best.values())
 
 
+_NOT_PERSON = re.compile(r'(?<![A-Z])(ASSOCIATION|ASSN|ASSOC|INC|LLC|FOUNDATION|CORP|CORPORATION|COMPANY|'
+                         r'CONDOMINIUM|HOMEOWNERS|BANK|TRUSTEE|AUTHORITY|UNITED STATES|STATE OF|CITY OF|COUNTY|'
+                         r'FSB|LTD|LP|CLERK|SECRETARY|UNKNOWN|TENANT|SPOUSE|HEIRS|DEVISEES|OCCUPANT|PARTIES|'
+                         r'DEPARTMENT|REVENUE|SERVICE)(?![A-Z])')
+
+
+def _homeowner(parties, joined):
+    """The homeowner out of a Landmark defendant list (2026-12-08): the person parties, up to two
+    (husband and wife are separate entries), never the HOA / bank / 'UNKNOWN TENANT' co-defendants.
+    No person among them (an LLC or a trust owns it) -> the first party. No list -> the cell as it was."""
+    ps = [p for p in (parties or []) if p]
+    if len(ps) <= 1:
+        return joined
+    people = [p for p in ps if not _NOT_PERSON.search(p)]
+    return ' & '.join(people[:2]) if people else ps[0]
+
+
 def _rows_to_canonical(docs):
     from lis_pendens import LENDER_RE, HOA_RE, pb_case
     out = []
@@ -244,10 +261,16 @@ def _rows_to_canonical(docs):
         # in, 0 canonical out). Keep 'Reverse' as a fallback for any other caller's schema.
         reverse = (d.get('CrossPartyName') or d.get('Reverse') or '').strip()
         plaintiff, owner = direct, reverse
+        pl_list, ow_list = d.get('NameParties') or [], d.get('CrossParties') or []
         if owner and LENDER_RE.search(owner) and not LENDER_RE.search(plaintiff):
             plaintiff, owner = owner, plaintiff
+            pl_list, ow_list = ow_list, pl_list
         if not owner or LENDER_RE.search(owner):
             continue
+        defendants = '; '.join(ow_list) if len(ow_list) > 1 else ''
+        owner = _homeowner(ow_list, owner)
+        if len(pl_list) > 1:
+            plaintiff = '; '.join(pl_list)
         kind = ('BANK-1st' if LENDER_RE.search(plaintiff)
                 else 'HOA/JUNIOR' if HOA_RE.search(plaintiff) else 'OTHER/PRIVATE')
         out.append({'date': _norm_date(d.get('RecordDate')),
@@ -257,6 +280,7 @@ def _rows_to_canonical(docs):
                     'legal': (d.get('DocLegalDescription') or d.get('Legal') or '').strip(),
                     'parties': '%s; %s' % (plaintiff, owner),
                     'plaintiff': plaintiff, 'owner': owner, 'kind': kind,
+                    'defendants': defendants,
                     'county': 'PALM BEACH',
                     'instrument': str(d.get('InstrumentNumber') or '').strip()})
     return _dedupe(out)
