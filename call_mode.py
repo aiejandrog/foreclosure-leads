@@ -7770,13 +7770,24 @@ function promoteLookups(){
   var n = 0;
   (COV || []).forEach(function(r){
     if(!r || !r.lk || LKDONE[r.c]) return;
-    var num = _lkDigits((notes[r.c] || {}).phone);
+    var num = _lkDigits((notes[r.c] || {}).phone), rel = false;
+    /* RELATIVE-ONLY CAPTURES STAY OFF THE LIST TOO (2026-12-08, Alejandro: the same prospect kept coming
+       back after every refresh). A Whitepages capture with 0 owner numbers and relatives saved them to
+       notes.wpr only; wpcSave took the lead off Find a number for that session, but on the next load this
+       read notes.phone alone, so the lead came back to the top of the list, already captured and already
+       dialed. A saved relative / not-sure number that would pass the paste checks now promotes it the same
+       way (applyPasted then adds the rest, tagged wpr). */
+    if(!num){
+      var _probe = _lkDialRow(r, '');
+      wprList(r.c).some(function(e){ if(!pasteCheck(_probe, e.n).why){ num = e.n; rel = true; return true; } return false; });
+    }
     if(!num) return;
     if(ROWS.some(function(x){ return x.c === r.c; })){ LKDONE[r.c] = 1; return; }
     /* a Has equity lead from the other seat's half joins THIS phone's dial queue (see _lkSeatOk) */
     var row = _lkDialRow(r, num);
     if(hardSuppressed(row)) return;
-    if(wpmNums(r.c).indexOf(num) >= 0) row.ps = ['wpm'];
+    if(rel) row.ps = ['wpr'];
+    else if(wpmNums(r.c).indexOf(num) >= 0) row.ps = ['wpm'];
     ROWS.push(row); LKDONE[r.c] = 1; n++;
   });
   if(n){ ROWS = _dropExpired(ROWS); }

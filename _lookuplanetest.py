@@ -187,6 +187,44 @@ if sync_playwright:
     rec("a typed number on the other seat's Has equity lead joins THIS phone's dial queue",
         so.get('promoted') and so.get('sb') == 0 and so.get('mine') is True, so)
 
+print('\nPAGE: A RELATIVE-ONLY CAPTURE STAYS OFF FIND A NUMBER AFTER A RELOAD (Chromium)')
+# 2026-12-08: a capture with 0 owner numbers and 2 relatives came back to the top of the list on every
+# load, because promoteLookups read notes.phone only.
+if sync_playwright:
+    base = byc[NOPH['case']]
+    RELO = dict(base, c='REL-ONLY-1', sb=0)
+    RELD = dict(base, c='REL-DNC-1', sb=0)
+    PLAIN = dict(base, c='REL-NONE-1', sb=0)
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get('PW_CHROMIUM') or None)
+        pg = b.new_page()
+        rerrs = []
+        pg.on('pageerror', lambda e: rerrs.append(str(e)))
+        pg.goto('file://' + path)
+        pg.wait_for_timeout(500)
+        ro = pg.evaluate("""(cov) => {
+          try { localStorage.clear(); } catch(e) {}
+          ROWS = []; COV = cov; LKDONE = {};
+          notes = {};
+          notes[cov[0].c] = {wpr: [{n: '3055550166', k: 'u'}, {n: '3055550167', k: 'r'}]};
+          notes[cov[1].c] = {wpr: [{n: '3055550168', k: 'r'}]};
+          DNCALL = (DNCALL || []).concat(['3055550168']);
+          promoteLookups(); applyPasted();
+          const row = ROWS.filter(r => r.c === cov[0].c)[0];
+          return {listed: lkRows().map(r => r.c), promoted: !!row,
+                  p: row ? row.p : null, ps: row ? row.ps : null,
+                  dnc: ROWS.some(r => r.c === cov[1].c)};
+        }""", [RELO, RELD, PLAIN])
+        b.close()
+    rec('relative page loads without a script error', not rerrs, rerrs[:2])
+    rec('a lead with saved relative numbers becomes a dial row on load', ro.get('promoted'), ro)
+    rec('it carries both relative numbers, tagged wpr',
+        ro.get('p') == ['3055550166', '3055550167'] and (ro.get('ps') or [None])[0] == 'wpr', ro)
+    rec('it is off Find a number; a lead with nothing saved stays on it',
+        RELO['c'] not in (ro.get('listed') or []) and PLAIN['c'] in (ro.get('listed') or []), ro)
+    rec('a relative number on the do-not-call list does not promote its lead',
+        not ro.get('dnc') and RELD['c'] in (ro.get('listed') or []), ro)
+
 print('\nMORNING WORKER: FIND A NUMBER PANEL (Chromium)')
 if sync_playwright:
     import _balloonlanetest as BL
