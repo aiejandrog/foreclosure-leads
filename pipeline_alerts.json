@@ -1,48 +1,48 @@
 {
  "alerts": [
   {
-   "at": "2026-12-07T10:20:30-05:00",
+   "at": "2026-12-07T21:04:58-05:00",
    "key": "captcha-balance",
    "severity": "warn",
    "text": "2Captcha balance $0.34, warn under $1.00."
   },
   {
-   "at": "2026-12-07T10:20:30-05:00",
+   "at": "2026-12-07T21:04:58-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-06 21:12): on battery; 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-07 21:04): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-07T10:20:30-05:00",
+   "at": "2026-12-07T21:04:58-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-07T10:20:30-05:00",
+ "published_at": "2026-12-07T21:04:58-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 5,
+   "errors": 3,
    "filings": 4113,
    "holds": 1044,
    "last_http_status": 0,
-   "leads_checked": 12,
+   "leads_checked": 3,
    "match_s": 3,
-   "needing_search": 5690,
+   "needing_search": 5678,
    "provider": "courtlistener",
-   "pull_age_h": 1.59,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "budget",
-   "requests_used": 117,
-   "searched_this_run": 12,
+   "reason": "network",
+   "requests_used": 73,
+   "searched_this_run": 3,
    "starved_runs": 0,
-   "truncated": 2
+   "truncated": 0
   },
   "bounce": {
    "ceiling": 0.1,
@@ -154,7 +154,7 @@
    "spent": 5.0175
   },
   "readiness": {
-   "at": "2026-12-06T21:12:04-05:00",
+   "at": "2026-12-07T21:04:58-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -163,18 +163,16 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 1,
-   "failed_names": [
-    "DEALFLOW Refresh"
-   ],
+   "failed": 0,
+   "failed_names": [],
    "interactive": 3,
    "interactive_names": [
     "DEALFLOW Phones",
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": false,
-   "pct": 69,
+   "on_ac": true,
+   "pct": 79,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
