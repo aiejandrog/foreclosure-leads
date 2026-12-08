@@ -93,6 +93,40 @@ def _full_addr(a):
     return ', '.join(x for x in (street, city, 'FL ' + zc if zc else 'FL') if x)
 
 
+_CODEF_ENT = re.compile(r'(?<![A-Z])(ASSOCIATION|ASSN|ASSOC|INC|LLC|FOUNDATION|CORP|CORPORATION|COMPANY|CONDOMINIUM|BANK|'
+                        r'AUTHORITY|UNITED STATES|STATE OF FLORIDA|CITY OF|COUNTY|FSB|LTD|CLERK|SECRETARY)(?![A-Z])')
+
+
+def _name_tokens(s):
+    return [t for t in re.split(r'[^A-Z0-9]+', str(s or '').upper()) if t]
+
+
+def split_codefendants(owner, a):
+    """The homeowner out of a run-on defendant string (2026-12-08). Palm Beach's grid joins every defendant
+    with no separator, so a card read "KINYANJUI PAULINE NJERI HARBOUR OAKS ... HOMEOWNERS ASSOCIATION INC JOHN D
+    AND CATHERINE T MACARTHUR FOUNDATION ...". Only when the string carries an association / company / bank
+    word: keep the leading words that match the owner the resolver already identified (the appraiser's
+    paOwner when it was not a mismatch, else the resolver's parsed lpOwner), at least two of them. A single
+    letter matches an initial. With no such name to anchor on, the string is left exactly as filed."""
+    owner = str(owner or '')
+    if len(owner.split()) <= 4 or not _CODEF_ENT.search(owner.upper()):
+        return owner
+    toks = _name_tokens(owner)
+    for src in ((a.get('paOwner') if not a.get('ownerMismatch') else ''), a.get('lpOwner')):
+        ref = _name_tokens(src)
+        if len(ref) < 2:
+            continue
+        pre = []
+        for t in toks:
+            if any(t == r or (len(r) == 1 and t.startswith(r)) or (len(t) == 1 and r.startswith(t)) for r in ref):
+                pre.append(t)
+            else:
+                break
+        if 2 <= len(pre) < len(toks):
+            return ' '.join(pre)
+    return owner
+
+
 def usable_case(case):
     """True when `case` can key a lead: at least five digits (2026-12-06).
 
@@ -128,6 +162,7 @@ def build():
     npbnocase = 0
     nnocase = 0
     nfamily = 0
+    ncodef = 0
     out, seen = [], set()
     for lp in feed:
         case = str(lp.get('case') or '').strip()
@@ -157,6 +192,10 @@ def build():
         if key in seen:
             continue
         seen.add(key)
+        _o0 = owner
+        owner = split_codefendants(owner, addrs.get(case) or {})
+        if owner != _o0:
+            ncodef += 1
         is_co = bool(COMPANY_RE.search(owner.split(';')[0]))
         ent = bool(re.search(r'\b(TR|TRS|EST|ESTATE|FUND|PROPERT|REALTY|HOMES|GROUP|INVEST|LAND|ASSN|ASSOC|CONDO)\b', owner, re.I))
         nm = C._people_name(owner)
@@ -366,6 +405,7 @@ def build():
     # printed zero included, like the anchor line: "0 left off" and "the check stopped running"
     # are different facts
     print(f'  family court: {nfamily} Miami-Dade -FC- (family division) lis pendens left off: a divorce filing, not a foreclosure')
+    print(f'  co-defendants: {ncodef} run-on defendant string(s) cut to the homeowner the resolver identified')
     print(f'  case number: {nnocase} row(s) with no usable case number (placeholder or blank), left off '
           f'-- no docket, stay or bankruptcy check can key them')
     if addrs:
