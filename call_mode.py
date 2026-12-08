@@ -5130,12 +5130,29 @@ function _wireTxMark(r, d){
     b.outerHTML = _txMarkBtn(r, d);
   };
 }
+/* NEXT NUMBER WHEN THIS ONE IS DONE (2026-12-08, Alejandro: "as soon as you come back to that prospect's
+   card I want you to move on to the next number ... and then on forward"). Back on the card after the
+   call, text and email on number 1 (email Back, Back to the card, a sync repaint), the dial button stayed
+   on number 1. Now, when the number on the button already has a LOGGED outcome today (a pending dial
+   mid-call does not count), the card moves to the next live number not rung today (_fastNextPh). Nothing
+   left to ring: it stays put. A number he tapped in the list himself is never moved off (_PHPICK). */
+var _PHPICK = '';
+function _autoNextPh(r){
+  if(!r || !(r.p||[]).length || phIdx < 0 || phIdx >= r.p.length) return;
+  if(_PHPICK === r.c + '|' + phIdx) return;
+  var p4 = String(r.p[phIdx]).replace(/\D/g,'').slice(-4), td = today();
+  var done = (((notes[r.c]||{}).dials)||[]).some(function(x){
+    return x && x.d === td && String(x.ph4||'') === p4 && x.oc && x.oc !== 'pending' && x.oc !== 'redial'; });
+  if(!done) return;
+  var k = _fastNextPh(r, phIdx);
+  if(k >= 0 && k !== phIdx) phIdx = k;
+}
 function _wireNumList(){
   var b = document.querySelectorAll('#app button.numrow');
   for(var j=0;j<b.length;j++){ b[j].onclick = function(){
     if(this.disabled) return;
     var k = +this.getAttribute('data-k');
-    if(cur && k>=0 && k<(cur.p||[]).length && k!==phIdx){ phIdx = k; screenLead(); }
+    if(cur && k>=0 && k<(cur.p||[]).length && k!==phIdx){ phIdx = k; _PHPICK = cur.c + '|' + k; screenLead(); }
   }; }
 }
 /* WHICH LINE THE CALL GOES OUT ON. 'tel' hands the number to the phone's own calling app, so the
@@ -10415,6 +10432,7 @@ function screenLead(){
   try{ coachFollow(cur); }catch(x){}
   SCREEN='lead';
   document.getElementById('sheet').classList.remove('hid');   // the script belongs to the call screen
+  _autoNextPh(cur);
   var r=cur, d=r.p[phIdx], rk=r.r[phIdx]||'', _wpDialName=wpContactName(r,phIdx);
   /* DIAL-TIME GATES (2026-09-25). Every path that paints a lead ends here, so this is where "may
      we contact this person at all" is asked one last time -- pool() is built once per render and a
@@ -12460,6 +12478,7 @@ function _wireAfterPaste(r, back){
     nextNumPrompt(r, s.k, back);
   };
 }
+var _txPend = null;   /* {c, ph}: a text composer opened here whose "did it send?" is unanswered */
 function afterCall(r, o, nextC){
   try{ vmClose(); }catch(e){}   /* never leave the full-screen voicemail over the next screen */
   SCREEN='after';
@@ -12638,7 +12657,11 @@ function afterCall(r, o, nextC){
     completeThen(r, go);
   };
   _wireAfterPaste(r, function(){ afterCall(r, o, nextC); });
-  if($('aem')) $('aem').onclick = function(){ screenMail(r, $('aem').getAttribute('data-em')); };
+  /* EMAIL MID-TEXT (2026-12-08, Alejandro: "as soon as you're done sending the email it sends you right
+     back to the prospect card without logging that you texted"). The email composer's send and Back
+     returned to screenLead, dropping this panel and its unanswered "Did it actually send?". Both now come
+     back here, and the text question is repainted below until he answers it. */
+  if($('aem')) $('aem').onclick = function(){ screenMail(r, $('aem').getAttribute('data-em'), function(){ afterCall(r, o, nextC); }); };
   if($('nph')) $('nph').onclick = function(){
     window._tapShieldUntil = Date.now() + 400;
     phIdx = _nextPh; toast('Next number'); screenLead();
@@ -12673,7 +12696,10 @@ function afterCall(r, o, nextC){
     };
   });
   wireLang($('app'));
-  if($('tx')) $('tx').onclick = function(){
+  if($('tx')) $('tx').onclick = function(_ev, _reopen){
+    /* _reopen: back from the email composer with the text still unanswered -- repaint the
+       "Did it actually send?" panel only. No preflight, no second composer, no second open logged. */
+    if(_reopen === true){ _openText(true); return; }
     var _b = $('tx');
     if(_b.dataset.chk) return;
     _b.dataset.chk = '1'; var _l = _b.innerHTML; _b.textContent = 'Checking\u2026';
@@ -12683,14 +12709,17 @@ function afterCall(r, o, nextC){
       if(!$('tx') || $('tx') !== _b) return;   /* left the lead during the check: open nothing */
       _openText();
     });
-    function _openText(){
+    function _openText(_again){
     var body = (_txk==='ladder') ? textBody(r, st) : sitBody(r, _txk);
+    if(!_again){
     /* Log the OPEN, not a send. Opening a composer is not a delivery — the board draws this exact
        line (the worker's textopen posts confirmed:false) and blurring it is how the ladder burns a
        touch on a message that was never sent. He confirms below once it is actually gone. */
     var n = notes[r.c] = notes[r.c] || {status:'',note:''};
     n.textopen = today(); saveNotes(); queueSync();
     callTextLedger(r, r.p[phIdx], false, _txk, st, body);
+    }
+    _txPend = {c: r.c, ph: phIdx};
     var openComposer = function(){
       /* CLIPBOARD FIRST, ALWAYS. On the desktop this sms: link lands in Phone Link, and Phone Link
          honours an activation only while it has NO window open: with its window up on the Messages
@@ -12709,7 +12738,7 @@ function afterCall(r, o, nextC){
       location.href = 'sms:' + r.p[phIdx] + (/iPhone|iPad|Mac/.test(navigator.userAgent) ? '&' : '?')
         + 'body=' + encodeURIComponent(body);
     };
-    openComposer();
+    if(!_again) openComposer();
     /* THE PANEL. Before: "did it send?" with Yes / No — and No just toasted and DEAD-ENDED, so a
        message that failed to send had no way back except leaving the lead. Now it shows the exact
        text that went out (the output) and keeps a RESEND button alive on every path. */
@@ -12723,6 +12752,7 @@ function afterCall(r, o, nextC){
       + 'composer stayed shut or came up blank, <b>close the Phone Link window</b> and tap Re-open '
       + '&mdash; or open the thread and paste.</div>';
     $('txy').onclick = function(){
+      _txPend = null;
       var nn = notes[r.c] = notes[r.c] || {status:'',note:''};
       nn.touches = nn.touches || [];
       nn.touches.push({d:today(), ts:nowTS(), tsu:Date.now(), ch:'text',
@@ -12749,6 +12779,7 @@ function afterCall(r, o, nextC){
       });
     };
     $('txn').onclick = function(){
+      _txPend = null;
       toast('Not logged as sent');
       var c = $('txconf0');
       if(c) c.innerHTML = 'Not logged. Tap <b>Re-open composer</b> to try again, or move on '
@@ -12756,6 +12787,10 @@ function afterCall(r, o, nextC){
     };
     }
   };
+  /* back from the email composer with the text unanswered: repaint the question (see the aem wiring) */
+  if(_txPend && _txPend.c === r.c && _txPend.ph === phIdx && $('tx')){
+    try{ $('tx').onclick(null, true); }catch(e){ logErr(e, 'tx-reopen'); }
+  }
 }
 /* FTSA caps telephonic (call/text) contact at 3 per lead per 24h. Before this, the only place that
    counted same-day touches was analyst.py's WEEKLY scan reading ALL-TIME touches -- a 4th touch

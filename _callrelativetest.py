@@ -142,7 +142,7 @@ JS = """async ([rows, cov, A, B]) => {
   // the card for that number: log-only button
   SCREEN = 'lead'; _openCase(A);
   const k = cur.p.map(x => String(x).replace(/\\D/g,'')).indexOf('3055550190');
-  phIdx = k; screenLead();
+  phIdx = k; _PHPICK = cur.c + '|' + k; screenLead();   /* as if tapped in the list: a worked number is otherwise moved past */
   const dial = document.getElementById('dial');
   o.cardHref = dial.getAttribute('href');
   o.cardText = dial.textContent;
