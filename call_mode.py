@@ -11316,12 +11316,15 @@ function screenOutcome(){
             : !_fastClock.ok ? 'it is ' + _fastClock.txt + ' in Florida; texting hours are 8:00 AM to 8:00 PM'
             : r.tx0 ? r.tx0 : '';
           var _txtOk = !_txWhy;
-          var _textAction = _txtOk ? '<button class="ghost" id="fasttxt">Prefill text for '+fmt(num)+'</button>'
-            : '<div class="mut">No text: ' + esc(_txWhy) + '</div>';
+          /* NO DEAD LINES (2026-12-09, Alejandro: "remove this shit right now"). The screen used to print
+             "No eligible saved email" and the full texting-hold paragraph. Only actions that can run are
+             shown; with neither an email nor a text available the screen is skipped and the queue moves on. */
+          if(_email || _txtOk){
+          var _textAction = _txtOk ? '<button class="ghost" id="fasttxt">Prefill text for '+fmt(num)+'</button>' : '';
           $('app').innerHTML='<div class="card"><div class="addr">No answer logged</div>'
             +'<div class="own">'+fmt(num)+' &middot; '+_ch.msg+'</div>'
             +'<div class="afterlab">Quick follow-up for this number</div>'
-            +(_email ? _email : '<div class="mut">No eligible saved email for this lead.</div>')
+            +(_email || '')
             +_textAction
             +'<button class="ghost" id="fastnext">'+(k>=0?'Skip follow-up and call number '+(k+1)+' of '+r.p.length:'Skip follow-up and go to next lead')+'</button></div>';
           SCREEN='fastfollow';
@@ -11336,6 +11339,7 @@ function screenOutcome(){
           };
           $('fastnext').onclick=_fastNext;
           return;
+          }
         }
         if(k >= 0){ phIdx = k; screenLead(); _ocScroll('#dial', true); return; }
         advance(r.c, nextC);

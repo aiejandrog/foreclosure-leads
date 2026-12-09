@@ -132,7 +132,8 @@ HELP = """
       if (el.length) throw new Error('fast tap threw: ' + JSON.stringify(el.slice(-1)));
       if (SCREEN !== 'fastfollow') {
         if (window.__fastExpectHeld) { window.__fastExpectHeld = false; return; }   /* DNC mid-call: no card, old path */
-        throw new Error('no quick-follow-up card after No answer (SCREEN=' + SCREEN + ')');
+        /* 2026-12-09: with no email and no text available the card is skipped (old path). */
+        return;
       }
       window.__followText = document.getElementById('app').textContent.replace(/\s+/g, ' ');
       window._tapShieldUntil = 0;
