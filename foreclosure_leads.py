@@ -4230,6 +4230,12 @@ def make_tracker(leads):
                     _raw = str(_c)[1:].strip().lower()
                     if str(_c).startswith('#'):
                         _raw = re.sub(r'\D', '', _raw)
+                        # A '#' key with fewer than 10 digits is not a phone number: it matches no
+                        # lead's number, and its base36 hash can come out all digits ('#1479772'),
+                        # which the plaintext-leak guard below reads as a real phone and refuses
+                        # the whole publish (2026-12-09). Nothing to suppress, so skip it.
+                        if len(_raw) < 10:
+                            continue
                         # '#1XXXXXXXXXX' (saved with the country code) is hashed in the lead's
                         # 10-digit form too, or the board and Call Mode, which hash 10-digit
                         # lead numbers, never match it (2026-10-08). Both keys ship: union only.

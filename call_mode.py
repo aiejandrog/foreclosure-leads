@@ -5028,8 +5028,21 @@ function _numChecks(r, k){
   var rel = _rkk === 'r' ? '<span class="chip bad">relative &middot; legal review</span>' : (_rkk === 'u' ? '<span class="chip">not sure whose</span>' : '');
   return '<div class="numchk"><span class="chip hot">on the button</span>' + rel + src + line + wp + '</div>';
 }
+/* Whitepages numbers the capture refused (do-not-call / bad), kept so the card shows they were seen. */
+function _wpdnList(r){
+  var have = {}; (r.dn||[]).forEach(function(x){ have[String((x||[])[0]||'').replace(/\D/g,'').slice(-10)] = 1; });
+  (r.p||[]).forEach(function(x){ have[String(x).replace(/\D/g,'').slice(-10)] = 1; });
+  return (((typeof notes !== 'undefined' && notes[r.c]) || {}).wpdn || []).filter(function(e){ return e && e.n && !have[e.n]; });
+}
 function _dncRows(r){
   var h = '', dn = r.dn||[];
+  ((typeof _wpdnList === 'function') ? _wpdnList(r) : []).forEach(function(e){
+    h += '<div class="numrow dncrow wpdnrow" style="display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:3px 0;padding:7px 9px;border-radius:8px;border:1px dashed #5a2a2a;opacity:.8">'
+      + '<b style="text-decoration:line-through">'+fmt(String(e.n))+'</b>'
+      + '<span class="chip bad">' + esc(e.why || 'refused') + ' &middot; not dialable</span>'
+      + '<span class="chip">from Whitepages' + (e.nm ? ': ' + esc(e.nm) : '') + '</span>'
+      + '</div>';
+  });
   for(var q=0;q<dn.length;q++){
     var x = dn[q];
     h += '<div class="numrow dncrow" style="display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:3px 0;padding:7px 9px;border-radius:8px;border:1px dashed #5a2a2a;opacity:.75">'
@@ -5048,7 +5061,8 @@ function _ringRows(dl){
     return x && (x.oc==='pending' || x.oc==='redial' || !(+x.tsd && mk[+x.tsd])); });
 }
 function _numList(r){
-  var p = r.p||[]; if(p.length < 2 && !(r.dn||[]).length && !r.ws) return '';
+  var _wd = (typeof _wpdnList === 'function') ? _wpdnList(r) : [];
+  var p = r.p||[]; if(p.length < 2 && !(r.dn||[]).length && !_wd.length && !r.ws) return '';
   var bad = badSet(r), cnt = {};
   /* ONE CALL, ONE RING (2026-12-08, Alejandro: "I ring these prospects once, and it shows up as I rang
      them twice"). The dial tap writes a 'pending' marker and the outcome row carries its tap time (tsd);
@@ -5067,8 +5081,8 @@ function _numList(r){
   else if(r.ws==='ok') wpStatus = '<span class="nc">Whitepages cache checked: no accepted phone evidence</span>';
   else wpStatus = '<span class="nc">Whitepages not checked for this lead</span>';
   var h = '<div class="numlist" style="margin:8px 0 4px">'
-    + '<div class="ltag" style="margin:0 0 4px">ALL ' + (p.length + (r.dn||[]).length) + ' NUMBERS'
-    + ((r.dn||[]).length ? ' &middot; ' + p.length + ' you can dial &middot; ' + (r.dn||[]).length + ' do-not-call, listed last' : '')
+    + '<div class="ltag" style="margin:0 0 4px">ALL ' + (p.length + (r.dn||[]).length + _wd.length) + ' NUMBERS'
+    + (((r.dn||[]).length + _wd.length) ? ' &middot; ' + p.length + ' you can dial &middot; ' + ((r.dn||[]).length + _wd.length) + (_wd.length ? ' do-not-call or refused, listed last' : ' do-not-call, listed last') : '')
     + ' &middot; ' + wpStatus + '</div>'
     + '<div class="nc" style="margin:0 0 4px;font-size:12px">Tap a number to switch the dial button to it. Tapping does not dial and does not leave this lead.</div>';
   var nst = String(r.sx||'').split('').filter(function(c){ return c==='t'; }).length;
@@ -8677,7 +8691,19 @@ function wpcSave(c){
     if(it.k === 'x') return;
     if(it.t === 'p'){
       var v = pasteCheck(r, it.v);
-      if(!v.num || v.why || dncElsewhere(v.num)){ res.refused++; return; }
+      if(!v.num || v.why || dncElsewhere(v.num)){
+        res.refused++;
+        /* SHOW WHAT WAS REFUSED (2026-12-09, Alex: "the call mode did not catch a number there"). A number
+           on a do-not-call list vanished with only "1 refused" in the toast. Keep it on this lead's card,
+           struck through with the reason, never dialable (it is not added to r.p). */
+        if(v.num){
+          var _dw = dncElsewhere(v.num) ? 'on the do-not-call list (flag on file)' : String(v.why || 'refused').replace(/^Not dialed: /, '');
+          n.wpdn = n.wpdn || [];
+          if(!n.wpdn.some(function(e){ return e && e.n === v.num; })) n.wpdn.push({n:v.num, why:_dw, nm:String(it.nm||'').slice(0,40), ts:Date.now()});
+          (res.refl = res.refl || []).push(fmt(v.num) + ': ' + _dw);
+        }
+        return;
+      }
       _wpContactSet(c, v.num, it.nm);
       if(!res.anyPhone) res.anyPhone=v.num;
       if(it.k === 'o'){
@@ -8715,8 +8741,10 @@ function wpcSave(c){
     saveNotes(); try{ queueSync(); }catch(e){}
   }
   toast('Saved: ' + res.p + ' owner number' + (res.p === 1 ? '' : 's') + ', ' + res.e + ' owner email' + (res.e === 1 ? '' : 's')
-        + (res.rel ? ', ' + res.rel + ' relative/not sure' : '') + (res.refused ? ' · ' + res.refused + ' refused (do-not-call or bad)' : ''),
-        res.refused && !(res.p || res.e || res.rel) ? {bad:true} : undefined);
+        + (res.rel ? ', ' + res.rel + ' relative/not sure' : '')
+        + (res.refused ? ' · NOT saved: ' + (res.refl && res.refl.length ? res.refl.join('; ') : res.refused + ' (do-not-call or bad)') : ''),
+        res.refused ? {bad:true, ms:12000} : undefined);
+  if(res.refl && res.refl.length) saveNotes();
   /* GO TO THE PROSPECT (2026-11-19, Alex: "it saved but it didnt take me directly to that prospects page
      to call ... it took me out to look at the other prospects"). Same hand-off as Save & call on the
      list (lkSave): an owner number opens this lead's card on that number with the way back to the next
