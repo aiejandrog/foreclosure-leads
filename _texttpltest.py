@@ -244,7 +244,7 @@ for gate, why in ((r"hardSuppressed\(r\)", 'suppression'),
 
 rec('the send button routes the ladder through textBody',
     "(_txk==='ladder') ? textBody(r, st)" in C._PAGE)
-tx = C._PAGE[C._PAGE.index("if($('tx')) $('tx').onclick = function(){"):]
+tx = C._PAGE[C._PAGE.index("if($('tx')) $('tx').onclick = function("):]
 tx = tx[:tx.index("$('txn').onclick")]
 rec('a text spends ONE touch -- one write, one ledger',
     tx.count('touches.push(') == 1, tx.count('touches.push('))

@@ -12784,10 +12784,12 @@ function afterCall(r, o, nextC){
        line (the worker's textopen posts confirmed:false) and blurring it is how the ladder burns a
        touch on a message that was never sent. He confirms below once it is actually gone. */
     var n = notes[r.c] = notes[r.c] || {status:'',note:''};
+    var _openPrev = n.textopen;   /* "No, I did not send it" puts this back */
     n.textopen = today(); saveNotes(); queueSync();
     callTextLedger(r, r.p[phIdx], false, _txk, st, body);
     }
-    _txPend = {c: r.c, ph: phIdx};
+    _txPend = {c: r.c, ph: phIdx, had: (_again && _txPend) ? _txPend.had : true,
+               prev: (_again && _txPend) ? _txPend.prev : _openPrev};
     var openComposer = function(){
       /* CLIPBOARD FIRST, ALWAYS. On the desktop this sms: link lands in Phone Link, and Phone Link
          honours an activation only while it has NO window open: with its window up on the Messages
@@ -12846,12 +12848,23 @@ function afterCall(r, o, nextC){
         var c = $('txconf0'); if(c) c.textContent = 'Re-opened. Did it send this time?';
       });
     };
+    /* NOT SENT (2026-12-09, Alex: "fix the no i did not send it pipeline"). It used to rewrite only the
+       status line ABOVE the message -- off screen on a phone -- so the tap looked dead, the panel stayed
+       on "did it send?", and the open stamp stayed on the lead as if a text had gone out. Now: the open
+       stamp goes back to what it was, a not-sent row is kept (never a touch, never a ladder step), and
+       the after-call screen comes back with the Text button live to try again or pick another text. */
     $('txn').onclick = function(){
-      _txPend = null;
-      toast('Not logged as sent');
-      var c = $('txconf0');
-      if(c) c.innerHTML = 'Not logged. Tap <b>Re-open composer</b> to try again, or move on '
-        + '&mdash; this lead stays in the queue.';
+      var pend = _txPend; _txPend = null;
+      var nn = notes[r.c] = notes[r.c] || {status:'',note:''};
+      if(pend && pend.c === r.c && nn.textopen === today()){
+        if(pend.prev) nn.textopen = pend.prev; else delete nn.textopen;
+      }
+      nn.txno = nn.txno || [];
+      nn.txno.push({d:today(), ts:nowTS(), tsu:Date.now(), ph4:String(r.p[phIdx]||'').replace(/\D/g,'').slice(-4),
+                    tone:String(_txk||''), by:caller()});
+      saveNotes(); queueSync();
+      toast('Not sent — nothing logged. Text button is back.');
+      afterCall(r, o, nextC);
     };
     }
   };
