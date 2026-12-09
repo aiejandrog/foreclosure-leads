@@ -1,42 +1,42 @@
 {
  "alerts": [
   {
-   "at": "2026-12-08T10:15:14-05:00",
+   "at": "2026-12-08T21:12:06-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-07 21:04): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-08 21:12): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-08T10:15:14-05:00",
+   "at": "2026-12-08T21:12:06-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-08T10:15:14-05:00",
+ "published_at": "2026-12-08T21:12:06-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 5,
+   "errors": 9,
    "filings": 4167,
-   "holds": 1050,
+   "holds": 1062,
    "last_http_status": 0,
-   "leads_checked": 22,
-   "match_s": 4,
-   "needing_search": 5788,
+   "leads_checked": 23,
+   "match_s": 3,
+   "needing_search": 5766,
    "provider": "courtlistener",
-   "pull_age_h": 1.74,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "network",
-   "requests_used": 93,
-   "searched_this_run": 22,
+   "reason": "time_budget",
+   "requests_used": 100,
+   "searched_this_run": 23,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 3
   },
   "bounce": {
    "ceiling": 0.1,
@@ -59,20 +59,20 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.0019861320934023686,
-   "mailed": 89,
+   "lb": 0.0017673865655472639,
+   "mailed": 100,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
    "post_dead": 1,
-   "post_lb": 0.0019861320934023686,
-   "post_mailed": 89,
-   "post_rate": 0.011235955056179775,
+   "post_lb": 0.0017673865655472639,
+   "post_mailed": 100,
+   "post_rate": 0.01,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.011235955056179775,
+   "rate": 0.01,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
@@ -112,7 +112,7 @@
      "run_end": 1,
      "send_answer": 16,
      "task_open": 1,
-     "worker_loaded": 1
+     "worker_loaded": 5
     },
     "no_email": {
      "none": 5
@@ -123,7 +123,7 @@
      "unverified_first_touch": 1,
      "unverified_recipient": 8
     },
-    "rows": 27,
+    "rows": 31,
     "skipped": {}
    }
   },
@@ -147,7 +147,7 @@
    "spent": 6.4158
   },
   "readiness": {
-   "at": "2026-12-07T21:04:58-05:00",
+   "at": "2026-12-08T21:12:06-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
