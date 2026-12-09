@@ -1,19 +1,19 @@
 {
  "alerts": [
   {
-   "at": "2026-12-09T09:08:23-05:00",
+   "at": "2026-12-09T18:25:14-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-08 21:12): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Evening readiness check last ran 21h ago."
   },
   {
-   "at": "2026-12-09T09:08:23-05:00",
+   "at": "2026-12-09T18:25:14-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-09T09:08:23-05:00",
+ "published_at": "2026-12-09T18:25:14-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
@@ -27,7 +27,7 @@
    "match_s": 3,
    "needing_search": 5843,
    "provider": "courtlistener",
-   "pull_age_h": 1.57,
+   "pull_age_h": 10.85,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
@@ -47,7 +47,7 @@
    "day_min": 20,
    "day_rate": 0.0,
    "day_sent": 0,
-   "dead": 3,
+   "dead": 8,
    "ft_cutoff": "2026-09-26T18:21:42+00:00",
    "ft_dead": 0,
    "ft_hard_bounces": 2,
@@ -59,20 +59,20 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.013695816001486477,
-   "mailed": 75,
+   "lb": 0.051546999177685536,
+   "mailed": 80,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
-   "post_dead": 3,
-   "post_lb": 0.013695816001486477,
-   "post_mailed": 75,
-   "post_rate": 0.04,
+   "post_dead": 8,
+   "post_lb": 0.051546999177685536,
+   "post_mailed": 80,
+   "post_rate": 0.1,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.04,
+   "rate": 0.1,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
@@ -137,7 +137,7 @@
    "past_cutoff": true,
    "readable": true,
    "run_ok": true,
-   "started_at": 1796818503,
+   "started_at": 1796858485,
    "state": "finished"
   },
   "paid_reads": {
