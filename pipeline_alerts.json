@@ -1,54 +1,42 @@
 {
  "alerts": [
   {
-   "at": "2026-12-10T22:16:57-05:00",
-   "key": "healthcheck-fail",
-   "severity": "fail",
-   "text": "healthcheck FAIL stages: upstream sources."
-  },
-  {
-   "at": "2026-12-10T22:16:57-05:00",
+   "at": "2026-12-11T12:55:46-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
    "text": "Laptop readiness (checked 12-10 22:16): on battery; battery 8% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) last result failed (DealFlow Opt-out Sync, DEALFLOW Refresh, DealFlow Sheets CRM); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-10T22:16:57-05:00",
-   "key": "optout-sync",
-   "severity": "fail",
-   "text": "07:15 opt-out sync failed on 2026-12-10 (steps: ledger_sync)."
-  },
-  {
-   "at": "2026-12-10T22:16:57-05:00",
+   "at": "2026-12-11T12:55:46-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-10T22:16:57-05:00",
+ "published_at": "2026-12-11T12:55:46-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 5,
-   "filings": 4334,
-   "holds": 1081,
+   "errors": 6,
+   "filings": 4354,
+   "holds": 1097,
    "last_http_status": 0,
-   "leads_checked": 12,
-   "match_s": 47,
-   "needing_search": 5897,
+   "leads_checked": 21,
+   "match_s": 10,
+   "needing_search": 6026,
    "provider": "courtlistener",
-   "pull_age_h": 0.0,
+   "pull_age_h": 2.1,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "network",
-   "requests_used": 50,
-   "searched_this_run": 12,
+   "reason": "time_budget",
+   "requests_used": 100,
+   "searched_this_run": 21,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 3
   },
   "bounce": {
    "ceiling": 0.1,
@@ -59,7 +47,7 @@
    "day_min": 20,
    "day_rate": 0.0,
    "day_sent": 0,
-   "dead": 8,
+   "dead": 11,
    "ft_cutoff": "2026-09-26T18:21:42+00:00",
    "ft_dead": 0,
    "ft_hard_bounces": 2,
@@ -71,35 +59,33 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.06271770703368283,
-   "mailed": 66,
+   "lb": 0.07043444583719613,
+   "mailed": 89,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
-   "post_dead": 8,
-   "post_lb": 0.06271770703368283,
-   "post_mailed": 66,
-   "post_rate": 0.12121212121212122,
+   "post_dead": 11,
+   "post_lb": 0.07043444583719613,
+   "post_mailed": 89,
+   "post_rate": 0.12359550561797752,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.12121212121212122,
+   "rate": 0.12359550561797752,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
   },
   "captcha": {
-   "usd": 7.86551
+   "usd": 7.20695
   },
   "clerk_bk": {
    "readable": false
   },
   "health_fails": {
    "fresh": true,
-   "names": [
-    "upstream sources"
-   ]
+   "names": []
   },
   "morning_sends": {
    "addresses": 0,
@@ -109,8 +95,8 @@
    },
    "cap": 0,
    "caps": [],
-   "date": "2026-12-10",
-   "eligible": 30,
+   "date": "2026-12-11",
+   "eligible": 29,
    "judged": true,
    "paused": false,
    "readable": true,
@@ -121,19 +107,23 @@
     "ev": {
      "autostart_countdown": 1,
      "autostart_run": 1,
+     "no_email": 5,
      "open_requested": 1,
-     "run_paused": 2,
-     "send_answer": 2,
+     "run_end": 1,
+     "send_answer": 35,
      "task_open": 1,
      "worker_loaded": 1
     },
-    "no_email": {},
+    "no_email": {
+     "none": 5
+    },
     "queued": 10,
     "readable": true,
     "refused": {
-     "optout_stale": 2
+     "unverified_first_touch": 1,
+     "unverified_recipient": 11
     },
-    "rows": 9,
+    "rows": 46,
     "skipped": {}
    }
   },
@@ -142,21 +132,19 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-12-10",
-   "failed_steps": [
-    "ledger_sync"
-   ],
+   "date": "2026-12-11",
+   "failed_steps": [],
    "past_cutoff": true,
    "readable": true,
-   "run_ok": false,
-   "started_at": 1796918108,
+   "run_ok": true,
+   "started_at": 1796991302,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 21.34,
    "month": "2026-12",
    "readable": true,
-   "spent": 8.6292
+   "spent": 10.059
   },
   "readiness": {
    "at": "2026-12-10T22:16:57-05:00",
