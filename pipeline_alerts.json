@@ -1,40 +1,52 @@
 {
  "alerts": [
   {
-   "at": "2026-12-09T21:10:00-05:00",
-   "key": "laptop-readiness",
+   "at": "2026-12-10T22:16:57-05:00",
+   "key": "healthcheck-fail",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-09 21:10): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "healthcheck FAIL stages: upstream sources."
   },
   {
-   "at": "2026-12-09T21:10:00-05:00",
+   "at": "2026-12-10T22:16:57-05:00",
+   "key": "laptop-readiness",
+   "severity": "fail",
+   "text": "Laptop readiness (checked 12-10 22:16): on battery; battery 8% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) last result failed (DealFlow Opt-out Sync, DEALFLOW Refresh, DealFlow Sheets CRM); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+  },
+  {
+   "at": "2026-12-10T22:16:57-05:00",
+   "key": "optout-sync",
+   "severity": "fail",
+   "text": "07:15 opt-out sync failed on 2026-12-10 (steps: ledger_sync)."
+  },
+  {
+   "at": "2026-12-10T22:16:57-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-09T21:10:00-05:00",
+ "published_at": "2026-12-10T22:16:57-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
-   "filings": 4228,
-   "holds": 1067,
+   "errors": 5,
+   "filings": 4334,
+   "holds": 1081,
    "last_http_status": 0,
-   "leads_checked": 29,
-   "match_s": 3,
-   "needing_search": 5859,
+   "leads_checked": 12,
+   "match_s": 47,
+   "needing_search": 5897,
    "provider": "courtlistener",
    "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "time_budget",
-   "requests_used": 73,
-   "searched_this_run": 29,
+   "reason": "network",
+   "requests_used": 50,
+   "searched_this_run": 12,
    "starved_runs": 0,
    "truncated": 1
   },
@@ -59,33 +71,35 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.051546999177685536,
-   "mailed": 80,
+   "lb": 0.06271770703368283,
+   "mailed": 66,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
    "post_dead": 8,
-   "post_lb": 0.051546999177685536,
-   "post_mailed": 80,
-   "post_rate": 0.1,
+   "post_lb": 0.06271770703368283,
+   "post_mailed": 66,
+   "post_rate": 0.12121212121212122,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.1,
+   "rate": 0.12121212121212122,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
   },
   "captcha": {
-   "usd": -0.00082
+   "usd": 7.86551
   },
   "clerk_bk": {
    "readable": false
   },
   "health_fails": {
    "fresh": true,
-   "names": []
+   "names": [
+    "upstream sources"
+   ]
   },
   "morning_sends": {
    "addresses": 0,
@@ -95,8 +109,8 @@
    },
    "cap": 0,
    "caps": [],
-   "date": "2026-12-09",
-   "eligible": 26,
+   "date": "2026-12-10",
+   "eligible": 30,
    "judged": true,
    "paused": false,
    "readable": true,
@@ -107,23 +121,19 @@
     "ev": {
      "autostart_countdown": 1,
      "autostart_run": 1,
-     "no_email": 3,
      "open_requested": 1,
-     "run_end": 1,
-     "send_answer": 12,
+     "run_paused": 2,
+     "send_answer": 2,
      "task_open": 1,
      "worker_loaded": 1
     },
-    "no_email": {
-     "none": 3
-    },
-    "queued": 6,
+    "no_email": {},
+    "queued": 10,
     "readable": true,
     "refused": {
-     "unverified_first_touch": 1,
-     "unverified_recipient": 8
+     "optout_stale": 2
     },
-    "rows": 21,
+    "rows": 9,
     "skipped": {}
    }
   },
@@ -132,22 +142,24 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-12-09",
-   "failed_steps": [],
+   "date": "2026-12-10",
+   "failed_steps": [
+    "ledger_sync"
+   ],
    "past_cutoff": true,
    "readable": true,
-   "run_ok": true,
-   "started_at": 1796858485,
+   "run_ok": false,
+   "started_at": 1796918108,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 21.34,
    "month": "2026-12",
    "readable": true,
-   "spent": 7.7028
+   "spent": 8.6292
   },
   "readiness": {
-   "at": "2026-12-09T21:10:00-05:00",
+   "at": "2026-12-10T22:16:57-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -156,9 +168,11 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 1,
+   "failed": 3,
    "failed_names": [
-    "DEALFLOW Refresh"
+    "DealFlow Opt-out Sync",
+    "DEALFLOW Refresh",
+    "DealFlow Sheets CRM"
    ],
    "interactive": 3,
    "interactive_names": [
@@ -166,8 +180,8 @@
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": true,
-   "pct": 80,
+   "on_ac": false,
+   "pct": 8,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
