@@ -1,42 +1,42 @@
 {
  "alerts": [
   {
-   "at": "2026-12-11T12:55:46-05:00",
+   "at": "2026-12-11T21:04:31-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-10 22:16): on battery; battery 8% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) last result failed (DealFlow Opt-out Sync, DEALFLOW Refresh, DealFlow Sheets CRM); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-11 21:04): on battery; battery 18% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-11T12:55:46-05:00",
+   "at": "2026-12-11T21:04:31-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-11T12:55:46-05:00",
+ "published_at": "2026-12-11T21:04:31-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 6,
+   "errors": 1,
    "filings": 4354,
-   "holds": 1097,
+   "holds": 1099,
    "last_http_status": 0,
-   "leads_checked": 21,
+   "leads_checked": 10,
    "match_s": 10,
-   "needing_search": 6026,
+   "needing_search": 6004,
    "provider": "courtlistener",
-   "pull_age_h": 2.1,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "time_budget",
-   "requests_used": 100,
-   "searched_this_run": 21,
+   "reason": "budget",
+   "requests_used": 115,
+   "searched_this_run": 10,
    "starved_runs": 0,
-   "truncated": 3
+   "truncated": 1
   },
   "bounce": {
    "ceiling": 0.1,
@@ -147,7 +147,7 @@
    "spent": 10.059
   },
   "readiness": {
-   "at": "2026-12-10T22:16:57-05:00",
+   "at": "2026-12-11T21:04:31-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -156,11 +156,9 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 3,
+   "failed": 1,
    "failed_names": [
-    "DealFlow Opt-out Sync",
-    "DEALFLOW Refresh",
-    "DealFlow Sheets CRM"
+    "DEALFLOW Refresh"
    ],
    "interactive": 3,
    "interactive_names": [
@@ -169,7 +167,7 @@
     "DealFlow Replies"
    ],
    "on_ac": false,
-   "pct": 8,
+   "pct": 18,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
