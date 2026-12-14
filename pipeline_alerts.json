@@ -1,48 +1,48 @@
 {
  "alerts": [
   {
-   "at": "2026-12-14T16:47:30-05:00",
-   "key": "bk-lookup",
+   "at": "2026-12-14T16:54:23-05:00",
+   "key": "healthcheck-fail",
    "severity": "fail",
-   "text": "Federal bankruptcy pull is 68h old (limit 36h)."
+   "text": "healthcheck FAIL stages: lead data freshness."
   },
   {
-   "at": "2026-12-14T16:47:30-05:00",
+   "at": "2026-12-14T16:54:23-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Evening readiness check last ran 68h ago."
+   "text": "Laptop readiness (checked 12-14 16:54): battery 26% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DealFlow Sheets CRM); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-14T16:47:30-05:00",
+   "at": "2026-12-14T16:54:23-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-14T16:47:30-05:00",
+ "published_at": "2026-12-14T16:54:23-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 1,
-   "filings": 4354,
+   "errors": 3,
+   "filings": 4458,
    "holds": 1099,
    "last_http_status": 0,
-   "leads_checked": 10,
-   "match_s": 10,
-   "needing_search": 6004,
+   "leads_checked": 23,
+   "match_s": 9,
+   "needing_search": 6105,
    "provider": "courtlistener",
-   "pull_age_h": 67.72,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "budget",
-   "requests_used": 115,
-   "searched_this_run": 10,
+   "reason": "time_budget",
+   "requests_used": 50,
+   "searched_this_run": 23,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 2
   },
   "bounce": {
    "ceiling": 0.1,
@@ -90,8 +90,10 @@
    "readable": false
   },
   "health_fails": {
-   "fresh": false,
-   "names": []
+   "fresh": true,
+   "names": [
+    "lead data freshness"
+   ]
   },
   "morning_sends": {
    "addresses": 0,
@@ -143,7 +145,7 @@
    "spent": 10.059
   },
   "readiness": {
-   "at": "2026-12-11T21:04:31-05:00",
+   "at": "2026-12-14T16:54:23-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -154,7 +156,7 @@
    ],
    "failed": 1,
    "failed_names": [
-    "DEALFLOW Refresh"
+    "DealFlow Sheets CRM"
    ],
    "interactive": 3,
    "interactive_names": [
@@ -162,8 +164,8 @@
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": false,
-   "pct": 18,
+   "on_ac": true,
+   "pct": 26,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
