@@ -146,7 +146,8 @@ def usable_case(case):
 # company with no mortgage role, an association with no case type on record) stays off. A case type that names a
 # contract/collection/specific-performance suit is refused even when the plaintiff looks like a lender.
 # These rows are all filed-only (no judgment, no sale date), so nothing else can vouch for them.
-# DEALFLOW_LP_HOA_UNTYPED=1 lets an association plaintiff through when no case type is on record (off by default).
+# An association plaintiff with no case type on record is let through (ON since 2026-12-15, his call; an
+# association lien suit is a real foreclosure play). DEALFLOW_LP_HOA_UNTYPED=0 turns that off.
 NOT_FORECLOSURE_RE = re.compile(r'CONTRACT|INDEBTED|SPECIFIC PERF|BREACH|EVICT|EJECT|QUIET TITLE|PARTITION|'
                                 r'DECLARATORY|DAMAGES|NEGLIGEN|INJUNCT', re.I)
 FORECLOSURE_TYPE_RE = re.compile(r'^\s*RPMF\b|FORECLOS', re.I)
@@ -165,7 +166,7 @@ def call_list_gate(court_type, plaintiff, kind=''):
     p = str(plaintiff or '')
     if _LP.LENDER_RE.search(p) or MORTGAGE_PLAINTIFF_EXTRA.search(p):
         return ''
-    if kind == 'HOA/JUNIOR' and os.environ.get('DEALFLOW_LP_HOA_UNTYPED', '').strip() == '1':
+    if kind == 'HOA/JUNIOR' and os.environ.get('DEALFLOW_LP_HOA_UNTYPED', '1').strip() != '0':
         return ''
     return 'no foreclosure case type and the plaintiff is not a mortgage lender'
 
