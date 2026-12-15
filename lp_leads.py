@@ -138,6 +138,38 @@ def usable_case(case):
     return len(re.sub(r'\D', '', str(case or ''))) >= 5
 
 
+# ---- WHAT MAY REACH THE CALL LIST (2026-12-15) ---------------------------------------------------------
+# A lis pendens is recorded for any suit that touches the land: a buyer suing for specific performance, a
+# contract-and-indebtedness collection, an owner dispute. None of those is a foreclosure and none has a sale to
+# talk about. Alejandro's rule: a lead reaches the call list only if the court case type is a foreclosure OR the
+# plaintiff is a mortgage lender. Everything else (no foreclosure type, no lender plaintiff: a person, a buyer, a
+# company with no mortgage role, an association with no case type on record) stays off. A case type that names a
+# contract/collection/specific-performance suit is refused even when the plaintiff looks like a lender.
+# These rows are all filed-only (no judgment, no sale date), so nothing else can vouch for them.
+# DEALFLOW_LP_HOA_UNTYPED=1 lets an association plaintiff through when no case type is on record (off by default).
+NOT_FORECLOSURE_RE = re.compile(r'CONTRACT|INDEBTED|SPECIFIC PERF|BREACH|EVICT|EJECT|QUIET TITLE|PARTITION|'
+                                r'DECLARATORY|DAMAGES|NEGLIGEN|INJUNCT', re.I)
+FORECLOSURE_TYPE_RE = re.compile(r'^\s*RPMF\b|FORECLOS', re.I)
+MORTGAGE_PLAINTIFF_EXTRA = re.compile(r'LIFE INSURANCE|ANNUITY|ASSET COMPANY|MCLP|\bSPO I\b|REAL TIME RESOLUTIONS|'
+                                      r'MORTGAGE|LOAN|LENDER|SERVICING|FIRSTBANK|\bBANK', re.I)
+
+
+def call_list_gate(court_type, plaintiff, kind=''):
+    """'' when the lead may reach the call list, else the reason it may not."""
+    t = str(court_type or '')
+    if NOT_FORECLOSURE_RE.search(t):
+        return 'case type is not a foreclosure (%s)' % t[:30]
+    if FORECLOSURE_TYPE_RE.search(t):
+        return ''
+    import lis_pendens as _LP
+    p = str(plaintiff or '')
+    if _LP.LENDER_RE.search(p) or MORTGAGE_PLAINTIFF_EXTRA.search(p):
+        return ''
+    if kind == 'HOA/JUNIOR' and os.environ.get('DEALFLOW_LP_HOA_UNTYPED', '').strip() == '1':
+        return ''
+    return 'no foreclosure case type and the plaintiff is not a mortgage lender'
+
+
 def build():
     if not os.path.exists(IN):
         print('no lis_pendens.json — run lis_pendens.py first'); return []
@@ -164,10 +196,18 @@ def build():
     nfamily = 0
     ncodef = 0
     out, seen = [], set()
+    ngate = 0
+    _ctype = {}
+    for _r in feed:
+        if _r.get('case') and _r.get('courtType'):
+            _ctype[str(_r['case']).strip()] = _r['courtType']
     for lp in feed:
         case = str(lp.get('case') or '').strip()
         owner = str(lp.get('owner') or '').strip()
         if not owner:
+            continue
+        if call_list_gate(lp.get('courtType') or _ctype.get(case), lp.get('plaintiff'), lp.get('kind', '')):
+            ngate += 1
             continue
         if (lp.get('county') or '').upper() == 'PALM BEACH':
             # The grid's literal "CASE" collapsed every such row into one lead (lis_pendens.pb_case).
@@ -399,6 +439,7 @@ def build():
     if not _ok:
         raise SystemExit(1)
     json.dump(out, open(OUT, 'w', encoding='utf-8'), indent=1)
+    print(f'call-list gate: {ngate} filing(s) kept OFF (no foreclosure case type and no mortgage-lender plaintiff, or a contract/specific-performance type)')
     print(f'DONE: {len(out)} LP leads -> lp_leads.json (st=LP -> board play LP-EARLY)')
     if npbnocase:
         print(f'  palm beach: {npbnocase} row(s) with no CA/CC case number in the legal text, left off')
