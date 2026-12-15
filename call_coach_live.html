@@ -190,6 +190,7 @@ code{color:var(--accent)}
 
     <div class="row">
       <button class="primary" id="startbtn" onclick="Coach.start()">Start recording + share laptop audio</button>
+      <button id="startmic" style="display:none" onclick="Coach.startMicOnly()" title="Records only your microphone: THEM will not be heard">Start with mic only (no laptop sound)</button>
       <button onclick="Coach.plain()">Plain Call Mode (no recording)</button>
       <a href="/calls" target="_blank" rel="noopener" style="display:inline-block;padding:9px 14px;border-radius:8px;text-decoration:none;background:#c6a14b;color:#14203a;border:1px solid #c6a14b;font-weight:700" title="Every recorded call: transcript, audio, outcome, and a button that opens the folder">&#128193; Call recordings</a>
       <button title="Optional: a Deepgram API key turns on true YOU/THEM speaker labels and ~300ms transcript latency (about 1 cent a minute). Stored only in this browser." onclick="Coach.setKey()">&#9881; speed/speaker key</button>
@@ -1983,6 +1984,17 @@ function twoChannel(mic, sys){
   ctx.createMediaStreamSource(sys).connect(m,0,1);
   m.connect(d);
   S.mixCtx=ctx;
+  /* Is the laptop sound actually carrying audio? Peak of the shared track, checked 15 s in. */
+  try{
+    var an=ctx.createAnalyser(); an.fftSize=1024; ctx.createMediaStreamSource(sys).connect(an);
+    var bf=new Float32Array(an.fftSize); S.sysPeak=0;
+    var tk=setInterval(function(){ an.getFloatTimeDomainData(bf); for(var i=0;i<bf.length;i++){ var v=Math.abs(bf[i]); if(v>S.sysPeak) S.sysPeak=v; } },80);
+    setTimeout(function(){ clearInterval(tk);
+      if(S.dgTwo && S.sysPeak<0.004){
+        var el=$('aistatus'); if(el) el.textContent='The shared laptop sound is SILENT 15 seconds in: the call is not playing through the default laptop speakers, so THEM is not being heard. Set the call app (Quo / Phone Link) output to the speakers Windows shows as default, or use speakerphone.';
+        var mb=$('aimic'); if(mb) mb.style.display='';
+      } },15000);
+  }catch(e){}
   return d.stream;
 }
 function setSys(on){ try{ on?localStorage.setItem('coachSysAud','1'):localStorage.removeItem('coachSysAud'); }catch(e){} }
@@ -2125,13 +2137,20 @@ function start(){
   /* The screen-share prompt has to come straight from the click, so it goes first. Only the sound is
      used: the picture track is switched off at once and nothing of the screen is recorded or sent. */
   var want=navigator.mediaDevices.getDisplayMedia;
-  var sysP=want?navigator.mediaDevices.getDisplayMedia({video:true, audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}, systemAudio:'include'})
+  var sysP=want?navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'monitor'}, audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude', monitorTypeSurfaces:'include'})
       .catch(function(){ return null; }):Promise.resolve(null);
   sysP.then(function(disp){
   var sysNote='';
   if(disp){ disp.getVideoTracks().forEach(function(t){ t.enabled=false; });
     if(!disp.getAudioTracks().length){ disp.getTracks().forEach(function(t){ t.stop(); }); disp=null; sysNote=' · no laptop sound was shared, one mic only'; } }
   else if(want) sysNote=' · screen share cancelled, one mic only';
+  /* 12-15: 24 of 25 recent calls were recorded MONO, the prospect never reached the coach, and nothing
+     said so. A call without the laptop sound is now refused unless he chooses mic-only on purpose. */
+  if(!disp && !S.allowMono){
+    gateErr('The laptop sound was NOT shared, so the coach would hear only you and the transcript would be empty. In the share window choose "Entire screen", tick "Also share system audio", then press Start again.');
+    var mb=$('startmic'); if(mb) mb.style.display='';
+    return;
+  }
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(function(mic){
     var stream=mic; S.raw=[mic]; S.dgTwo=false; S.dgMicOnly=false;
     if(disp){ try{ stream=twoChannel(mic, disp); S.raw.push(disp); S.dgTwo=true; }catch(e){ disp.getTracks().forEach(function(t){ t.stop(); }); sysNote=' · could not mix the laptop sound, one mic only'; } }
@@ -2154,6 +2173,7 @@ function start(){
   }).catch(function(){ if(disp) disp.getTracks().forEach(function(t){ t.stop(); }); gateErr('Mic permission denied. Chrome needs the mic for recording + transcript. Use Plain Call Mode otherwise.'); });
   });
 }
+function startMicOnly(){ S.allowMono=true; var mb=$('startmic'); if(mb) mb.style.display='none'; $('gateerr').className='err'; start(); }
 function plain(){
   S.plain=true; S.sid=null;
   $('dot').textContent='PLAIN · no mic, nothing saved'; $('dot').className='plain';
@@ -2472,7 +2492,7 @@ var _test={ wrapAsk:function(){ wrapAsk(); }, setLines:function(l){ S.lines=l; }
             state:function(){ return {cards:S.autoCards.length, fired:S.objFired, rf:S.rfFired,
                                       lines:S.lines.map(function(l){return [l.spk,l.text];})}; } };
 
-return {newCall:newCall,discardCall:discardCall,switchTo:switchTo,choose:choose,notThem:notThem,dropLead:dropLead,start:start,setSys:setSys,plain:plain,stop:stop,finish:finish,next:next,back:back,jump:jump,fill:fill,
+return {newCall:newCall,discardCall:discardCall,switchTo:switchTo,choose:choose,notThem:notThem,dropLead:dropLead,start:start,startMicOnly:startMicOnly,setSys:setSys,plain:plain,stop:stop,finish:finish,next:next,back:back,jump:jump,fill:fill,
         lookup:lookup,debounceLookup:debounceLookup,pick:pick,
         dismissObjection:dismissObjection,manualCard:manualCard,setLang:setLang,
         setKey:setKey,keepGoing:keepGoing,userNote:userNote,
