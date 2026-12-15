@@ -655,6 +655,8 @@ PB_SIT = (
     # PB_GROUPS below. It sits high in the note, so its pieces take the situational budget before the long sections.
     # Its heading starts "jesse's own lines" too, so the live server from before this change reads it as groups and
     # picks none of it (never core: the 5,600-token cap holds on the old code as well).
+    ("fresh filing: the opener", "whole", ("early",)),
+    ("fresh filing: under contract", "whole", ("notselling", "realtor", "situation", "want", "notint")),
     ("jesse's own lines, gold", "groups", ()),
     # 12-07: the expert move for every class the call corpus threw (paid already, hang up, wrong number, tenant,
     # probate, hostile, sarcasm, ...). Labels picked by PB_GROUPS below. Its heading also starts with "jesse's own
@@ -663,6 +665,7 @@ PB_SIT = (
     ("objections: cioc", "whole", SIT_OBJ),
     ("the objections and the move for each", "items", ()),
     ("questions that shut them down", "whole", ("early", "offer")),
+    # 12-15: opener and branches for a fresh filing with no sale date (first lines, or they say it is selling/listed)
     ("what the advisor's options are", "whole", ("value", "offer", "giveup", "notselling")),
     ("what is true about a florida foreclosure", "whole", ("scam", "wronghouse", "postponed", "bank", "bankruptcy", "notice")),
     ("jesse's own lines", "groups", ()),
@@ -866,7 +869,7 @@ def live_topics(rows, prior):
     return on
 
 
-def situational(rows, prior, pb=None):
+def situational(rows, prior, pb=None, lane=""):
     """The situational rules and playbook pieces for this line, as one text block ('' when nothing fits), and the
     list of names picked (for the log and the tests)."""
     on = live_topics(rows, prior)
@@ -893,7 +896,14 @@ def situational(rows, prior, pb=None):
                 first_pass.append(("reframes", ls[0] + "\n" + "\n".join(pick)))
             continue
         first_pass.append((name, code[name].strip()))
+    fresh = []
     for head, mode, topics, body in parts["sit"]:
+        if head.lower().startswith("fresh filing"):
+            # 12-15: the opener and branches for a lead whose suit has no sale date. Only on that lane (the lane
+            # is what says there is no sale date), and ahead of the other pieces so the budget cannot starve it.
+            if str(lane or "").lower() == "filing" and on.intersection(topics):
+                fresh.append((head.lower()[:24], body))
+            continue
         if mode == "whole":
             if on.intersection(topics):
                 whole.append((head.lower()[:24], body))
@@ -922,7 +932,7 @@ def situational(rows, prior, pb=None):
     if not has_wit and on.intersection(dict(AI_SIT_RULES)["wit"]):
         whole.append(("wit", AI_SIT_WIT.strip()))          # the code's own wit lines when the note has none
     blocks, picked, room = [], [], SIT_BUDGET
-    for name, text in first_pass + whole:
+    for name, text in fresh + first_pass + whole:
         if len(text) + 2 <= room:
             blocks.append(text)
             picked.append(name)
@@ -2554,7 +2564,7 @@ def ai_line(lines, lang="", shown="", asked=None, days=None, lane="", eq="", sta
                    "it comes with a line, under SITUATIONAL, when it is that moment.\n" + pbp["core"])
     system += AI_SPLIT
     _prior0 = [x for x in (asked or [])[-14:] if str(x or "").strip()]
-    _sit, st["sit"] = situational(rows, _prior0, pbp)
+    _sit, st["sit"] = situational(rows, _prior0, pbp, lane)
     if _sit:
         system += ("\n\nSITUATIONAL: the rules and playbook pieces for what they just said. Same force as the rest.\n"
                    + _sit + "\n")
