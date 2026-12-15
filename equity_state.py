@@ -459,6 +459,18 @@ def card(lead):
     # figure known_debt_of() does see (a validated deep-equity inventory).
     rdebt = round(max(stack or 0, _num(debt.get('total'))), 2) if recorded else None
     rnet = round(basis - rdebt, 2) if recorded else None
+    # JUDGMENT-BASED ESTIMATE TAG (2026-12-15, Alejandro: tag the leads whose equity is only a judgment against
+    # a value). Display only: a direction for whom to call, NEVER a fact and never a figure to say. It exists
+    # only where nothing stronger does (state is not clear/priced, so may_quote and `recorded` cannot hold)
+    # and only for a LENDER's foreclosure, where the judgment IS the senior debt. An association case is left
+    # out on purpose: its judgment is the association's small claim and the mortgage survives it, so
+    # value-minus-judgment there is a number that is wrong by the whole mortgage. A tax deed's judgment field
+    # is an opening bid. It changes no state, no gate and no lane: eqstate stays what the chain proved.
+    jest_pct = jest_net = None
+    if (not fact and not recorded and not taxdeed and judgment is not None and jsrc != OPENING_BID
+            and basis > 0 and judgment < basis and lender_foreclosure(lead)):
+        jest_net = round(basis - judgment, 2)
+        jest_pct = int(round(100.0 * jest_net / basis))
     why = lead.get('eqstate_why') or LABEL[st]
     if recorded:
         why = why + ('. The case has no judgment yet, so the figure is RECORDED DEBT ONLY, not a '
@@ -473,7 +485,8 @@ def card(lead):
             'fact': fact, 'judgment': judgment, 'judgment_source': jsrc, 'liens': liens,
             'basis': basis if basis > 0 else None, 'basis_source': bsrc if basis > 0 else None,
             'net': net, 'may_quote': may, 'recorded': recorded, 'recorded_debt': rdebt,
-            'recorded_net': rnet, 'why': why}
+            'recorded_net': rnet, 'why': why,
+            'judg_est_pct': jest_pct, 'judg_est_net': jest_net}
 
 
 def _lp_row(lead):

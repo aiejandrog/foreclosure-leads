@@ -2063,7 +2063,15 @@ def _eqc_slim(c):
            # stays 0, so no figure is ever offered to say. rn is recorded debt against the value,
            # never a payoff, and is dropped whenever the card is quotable (n already says it).
            'r': 1 if (c.get('recorded') and not c.get('may_quote')) else None,
-           'rn': num(c.get('recorded_net')) if (c.get('recorded') and not c.get('may_quote')) else None}
+           'rn': num(c.get('recorded_net')) if (c.get('recorded') and not c.get('may_quote')) else None,
+           # JUDGMENT-BASED ESTIMATE TAG (2026-12-15): value less the posted judgment, unverified chain. A label
+           # only (je percent, jn dollars): isEquity / isEq30 / the Has-equity lane never read it, and may_quote
+           # stays 0, so no figure is ever offered to say. Dropped whenever the card is quotable or fact.
+           'je': c.get('judg_est_pct') if (not c.get('fact') and not c.get('may_quote')
+                                           and isinstance(c.get('judg_est_pct'), int)
+                                           and not isinstance(c.get('judg_est_pct'), bool)) else None,
+           'jn': num(c.get('judg_est_net')) if (not c.get('fact') and not c.get('may_quote')
+                                                and isinstance(c.get('judg_est_pct'), int)) else None}
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -11180,7 +11188,9 @@ function screenOutcome(){
                       + '</b> <span class="mut">(no equity &mdash; short sale / lender workout, not cash-for-keys)</span>'
             : (isRecordedEquity(r)
                ? ' &middot; <b style="color:#ffb74d">Liens verified, recorded debt only (not a payoff) -- do not quote a number</b>'
-               : ' &middot; <b style="color:#ff8a80">Equity not verified -- do not quote a number</b>'))));
+               : ' &middot; <b style="color:#ff8a80">Equity not verified -- do not quote a number</b>'
+                 + ((r.eqc && typeof r.eqc.je === 'number')
+                    ? ' <b style="color:#ffb74d">&middot; JUDGMENT-BASED EST ~' + r.eqc.je + '% (chain unverified)</b>' : '')))));
   }
   /* THE DATE LINE — three honest states, because r.x and r.d don't mean one thing. r.x is
      auction OR filed date; r.d uses 9999 as the NO-AUCTION sentinel. The first version tested
@@ -12378,6 +12388,11 @@ function eqCardHtml(r){
        + _eqUsd(c.rn) + '</b>' + (c.b != null ? ' on ' + _eqUsd(c.b) + (c.bs ? ' (' + esc(c.bs) + ')' : '') + ' value' : '')
        + ': RECORDED debt only, not a payoff (arrears, interest and fees are not in it). It is why this lead is'
        + ' worth a call. Do not quote a number.</div>';
+  } else if(!c.f && typeof c.je === 'number'){
+    h += '<div class="nc" style="margin-top:4px">Judgment-based estimate: value less the posted judgment is about <b>'
+       + c.je + '%</b> of the value' + (c.jn != null ? ' (~' + _eqUsd(c.jn) + ')' : '')
+       + '. The lien chain is NOT verified: other loans, liens, arrears and fees are not in it. A reason to call, not a number to say.'
+       + ' Do not quote a number.</div>';
   } else if(c.f){
     h += '<div class="nc" style="margin-top:4px">Judgment not posted: no net figure yet. Do not quote a number.</div>';
   }

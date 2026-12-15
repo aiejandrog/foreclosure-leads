@@ -3107,6 +3107,8 @@ function _eqcChip(r, fmtFn){
   // Recorded-debt tier (equity_state.card `recorded`, 2026-11-11): liens verified, no judgment yet. Worth a
   // call, never a figure: the label says so and no dollar amount is printed.
   else if(!q && c.recorded === true) txt += ' &middot; recorded debt only, no judgment yet';
+  // Judgment-based estimate tag (2026-12-15): value less the posted judgment, chain NOT verified. A label, never a figure to say.
+  else if(!q && typeof c.judg_est_pct === 'number') txt += ' &middot; judgment-based est ~' + esc(String(c.judg_est_pct)) + '% (chain unverified)';
   return '<div class="meta eqc eqc-' + st + (q ? ' eqc-ok' : '') + '" title="' + esc(c.why || c.label || '') + '">' + txt + '</div>';
 }
 /* One text for "net equity" wherever a dollar figure is printed. fmtFn formats dollars. */
