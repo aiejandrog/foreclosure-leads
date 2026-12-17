@@ -1,40 +1,46 @@
 {
  "alerts": [
   {
-   "at": "2026-12-17T01:13:12-05:00",
+   "at": "2026-12-17T09:44:26-05:00",
+   "key": "bk-lookup",
+   "severity": "fail",
+   "text": "Federal bankruptcy pull failed (budget). Non-Miami leads stay held."
+  },
+  {
+   "at": "2026-12-17T09:44:26-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
    "text": "Laptop readiness (checked 12-16 21:12): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-17T01:13:12-05:00",
+   "at": "2026-12-17T09:44:26-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-17T01:13:12-05:00",
+ "published_at": "2026-12-17T09:44:26-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 4,
+   "errors": 1,
    "filings": 4584,
    "holds": 1126,
    "last_http_status": 0,
-   "leads_checked": 11,
-   "match_s": 6,
-   "needing_search": 5918,
+   "leads_checked": 0,
+   "match_s": 3,
+   "needing_search": 5906,
    "provider": "courtlistener",
-   "pull_age_h": 1.9,
+   "pull_age_h": 1.92,
    "pull_attempts": 0,
    "pull_fail": "",
-   "pull_ok": true,
+   "pull_ok": false,
    "readable": true,
    "reason": "budget",
    "requests_used": 117,
-   "searched_this_run": 11,
+   "searched_this_run": 0,
    "starved_runs": 0,
    "truncated": 0
   },
@@ -59,26 +65,26 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.0942251563376206,
-   "mailed": 67,
+   "lb": 0.07658612768827222,
+   "mailed": 82,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
    "post_dead": 11,
-   "post_lb": 0.0942251563376206,
-   "post_mailed": 67,
-   "post_rate": 0.16417910447761194,
+   "post_lb": 0.07658612768827222,
+   "post_mailed": 82,
+   "post_rate": 0.13414634146341464,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.16417910447761194,
+   "rate": 0.13414634146341464,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
   },
   "captcha": {
-   "usd": 5.53296
+   "usd": 5.18324
   },
   "clerk_bk": {
    "readable": false
@@ -97,18 +103,33 @@
    "caps": [],
    "date": "2026-12-17",
    "eligible": 29,
-   "judged": false,
+   "judged": true,
    "paused": false,
    "readable": true,
    "scheduled": false,
    "sent": 0,
    "worker_run": {
-    "ev": {},
-    "no_email": {},
-    "queued": 0,
+    "board_age_days": 0,
+    "ev": {
+     "autostart_countdown": 1,
+     "autostart_run": 1,
+     "no_email": 4,
+     "open_requested": 1,
+     "run_end": 1,
+     "send_answer": 34,
+     "task_open": 1,
+     "worker_loaded": 1
+    },
+    "no_email": {
+     "none": 4
+    },
+    "queued": 73,
     "readable": true,
-    "refused": {},
-    "rows": 0,
+    "refused": {
+     "unverified_first_touch": 1,
+     "unverified_recipient": 18
+    },
+    "rows": 44,
     "skipped": {}
    }
   },
@@ -117,19 +138,19 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-12-16",
+   "date": "2026-12-17",
    "failed_steps": [],
-   "past_cutoff": false,
+   "past_cutoff": true,
    "readable": true,
    "run_ok": true,
-   "started_at": 1797436534,
+   "started_at": 1797509703,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 21.34,
    "month": "2026-12",
    "readable": true,
-   "spent": 13.6722
+   "spent": 14.4567
   },
   "readiness": {
    "at": "2026-12-16T21:12:09-05:00",
