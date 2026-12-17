@@ -148,6 +148,10 @@ JS = """async ([rows, cov, A, B]) => {
   const ap2 = document.getElementById('apnum');
   ap2.value = '3055550109'; ap2.dispatchEvent(new Event('input'));
   o.apDnc = document.getElementById('apgo').disabled;
+  // The fixture is not in this machine's bankruptcy-check or opt-out files, so pin both instead of
+  // inheriting today's bake: the case counts as checked, and the list starts out NOT fresh.
+  ROWS.forEach(function(x){ if(x.c === A) delete x.tx0; });
+  var _realHeld = textingHeld; textingHeld = function(){ return true; };
   // MAIL HANDOFF. First with the do-not-contact list not confirmed fresh (this page has no bridge):
   // the composer must refuse and the card opens instead.
   notes[A].wpe = ['owner@example.com'];
