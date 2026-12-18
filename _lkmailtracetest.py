@@ -71,7 +71,7 @@ n = CM.mark_lookup(cov, [{'c': 'T-1', 'sb': 0, 'pk': 'CT-1', 'mw': MAIL}])
 rec('mark_lookup copies mw onto the coverage row', n == 1 and cov[0].get('mw') == MAIL, cov)
 
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'call_mode.py'), encoding='utf-8').read()
-JS = extract(src, 'wpStreetFmt') + '\n' + extract(src, 'wpSearchAddr') + '\n' + extract(src, 'fileLinks')
+JS = extract(src, 'wpStreetFmt') + '\n' + extract(src, 'wpSearchFull') + '\n' + extract(src, 'wpSearchAddr') + '\n' + extract(src, 'fileLinks')
 CASES = {
     'mail': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-1', 'mw': MAIL},
     'same': {'ct': 'PA', 'a': PROP, 'o': 'DOE JANE', 'c': 'T-2', 'mw': PROP},
@@ -88,7 +88,7 @@ out = node(JS + '\nconsole.log(JSON.stringify(Object.fromEntries(Object.entries(
 WP = 'https://www.whitepages.com/reverse-address#'
 ML = "Whitepages owner's mailing addr"
 rec('mailing address link carries the Whitepages spelling',
-    out['mail'].get(ML) == WP + '55%20Other%20Rd%2C%20Lake%20Worth%2C%20FL%2033460', out['mail'])
+    out['mail'].get(ML) == WP + '55%20Other%20Rd', out['mail'])
 rec('property link still there next to it', 'Whitepages addr' in out['mail'])
 rec('mailing address equal to the property: no second link', ML not in out['same'], out['same'])
 rec('out-of-state mailing address: no ", FL" link', ML not in out['oos'], out['oos'])

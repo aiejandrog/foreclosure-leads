@@ -7649,7 +7649,10 @@ function wpStreetFmt(street){
   });
   /* Never emit a bare # into Whitepages: it misread this as another street number. Preserve Apt / Unit
      from the source; a bare unit after a street suffix defaults to Apt. Also split fused "CIR NAPT". */
-  if(unit) out.push(unitWord, unit.toUpperCase());
+  /* "# 7" WITH A SPACE (2026-12-18, Alejandro: the spelling Whitepages itself shows in its search bar and in
+     Recent searches: "6947 W 7th Ave # 7"). 72d002c made this his call on 11-19 and the 12-06 audit put "Apt" back as a
+     stale test; the glued "#111" is the form that failed on 11-18, the spaced one is what the bar accepts. */
+  if(unit) out.push('#', unit.toUpperCase());
   return out.join(' ');
 }
 /* COPY ADDRESS (2026-11-18, Alejandro: "add a copy address button"). The string to paste into the
@@ -7657,7 +7660,7 @@ function wpStreetFmt(street){
    Street through wpStreetFmt (ordinal numbered streets and the unit, title case), then the
    city, FL and the ZIP. Ours is "5800 MARGATE BLVD APT 111, MARGATE, 33063" with no state, which the
    search bar does not match as reliably. */
-function wpSearchAddr(r){
+function wpSearchFull(r){
   var a = String((r && r.a) || '').trim();
   if(!a) return '';
   var parts = a.split(',').map(function(x){ return x.trim(); }).filter(Boolean);
@@ -7673,6 +7676,15 @@ function wpSearchAddr(r){
     if(/[A-Za-z]/.test(c)) city = c.toLowerCase().replace(/(^|[\s\-'])([a-z])/g, function(m, p1, p2){ return p1 + p2.toUpperCase(); });
   }
   return street + (city ? ', ' + city : '') + ', FL' + (zip ? ' ' + zip : '');
+}
+/* STREET ONLY (2026-12-18, Alejandro, from a screenshot of the search bar: "15260 Lincoln Dr", no city, no
+   state, no ZIP). That is what Copy address, the Whitepages addr link and Copy all vacant addresses put on the
+   clipboard: the street line with its ordinal and unit, and Whitepages' own dropdown supplies the city.
+   wpSearchFull (the old city, FL and ZIP spelling) stays only so a link is still refused when the row carries
+   no city: that check is what keeps a street-only search from opening a page that matches nothing. */
+function wpSearchAddr(r){
+  var f = wpSearchFull(r);
+  return f ? f.split(', ')[0] : '';
 }
 function wpCopyBtn(r){
   var q = wpSearchAddr(r);
@@ -10173,8 +10185,8 @@ function fileLinks(r){
      number or no city opens a Whitepages page that matches nothing. Then no address link; the
      address stays on the card and the name search below is the lookup. */
   var wpOk = function(q){ return /^\d/.test(q) && q.split(', ').length >= 3; };
-  var wpQ = wpSearchAddr(r);
-  if(wpOk(wpQ))
+  var wpQ = wpSearchAddr(r), wpQFull = wpSearchFull(r);
+  if(wpOk(wpQFull))
     /* REVERSE-ADDRESS SEARCH, not /address/<slug> (2026-11-18, live test). A Whitepages house page
        is /address/<slug>/<City>-FL/<opaque id>; without the id the slug falls back to the city's
        property list. So the link opens the reverse-address search, and tapping it copies the
@@ -10182,12 +10194,12 @@ function fileLinks(r){
     L.push(['Whitepages addr', 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(wpQ)]);
   /* OWNER'S MAILING ADDRESS (2026-11-29). A one-parcel LP row (lp_leads mailTrace) carries the tax-roll
      mailing address of the parcel owner; when it is not the property, it is a second place to look
-     the owner up. Florida only: wpSearchAddr spells every search ", FL". */
+     the owner up. Florida only: the full spelling carries ", FL". */
   if(r.mw){
-    var mq = wpSearchAddr({a: r.mw});
+    var mqFull = wpSearchFull({a: r.mw}), mq = wpSearchAddr({a: r.mw});
     var mst = (String(r.mw).toUpperCase().match(/\b([A-Z]{2})\s+\d{5}(?:-?\d{4})?\s*$/) || [])[1];
     var mfl = mst === 'FL' || /,\s*(FL|FLORIDA)\b[^,]*$/i.test(String(r.mw));   // a positive Florida match only
-    if(wpOk(mq) && mfl && mq !== wpQ)
+    if(wpOk(mqFull) && mfl && mqFull !== wpQFull)
       L.push(["Whitepages owner's mailing addr", 'https://www.whitepages.com/reverse-address#' + encodeURIComponent(mq)]);
   }
   if(nm && wpSlug(nm))
