@@ -1,48 +1,48 @@
 {
  "alerts": [
   {
-   "at": "2026-12-18T10:42:15-05:00",
+   "at": "2026-12-18T21:09:46-05:00",
    "key": "bounce-rate",
    "severity": "fail",
-   "text": "Trailing 7-day lower bound 11.5% (raw 17.9%, 17 of 95) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
+   "text": "Trailing 7-day lower bound 11.1% (raw 17.3%, 17 of 98) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
   },
   {
-   "at": "2026-12-18T10:42:15-05:00",
+   "at": "2026-12-18T21:09:46-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-17 21:11): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-18 21:09): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-18T10:42:15-05:00",
+   "at": "2026-12-18T21:09:46-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-18T10:42:15-05:00",
+ "published_at": "2026-12-18T21:09:46-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 1,
    "filings": 4684,
-   "holds": 1141,
+   "holds": 1146,
    "last_http_status": 0,
-   "leads_checked": 22,
-   "match_s": 7,
-   "needing_search": 5970,
+   "leads_checked": 27,
+   "match_s": 3,
+   "needing_search": 5945,
    "provider": "courtlistener",
-   "pull_age_h": 1.93,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
    "reason": "time_budget",
-   "requests_used": 100,
-   "searched_this_run": 22,
+   "requests_used": 108,
+   "searched_this_run": 27,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 0
   },
   "bounce": {
    "ceiling": 0.1,
@@ -65,20 +65,20 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.11483479785573532,
-   "mailed": 95,
+   "lb": 0.11122039941721076,
+   "mailed": 98,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": true,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
    "post_dead": 17,
-   "post_lb": 0.11483479785573532,
-   "post_mailed": 95,
-   "post_rate": 0.17894736842105263,
+   "post_lb": 0.11122039941721076,
+   "post_mailed": 98,
+   "post_rate": 0.17346938775510204,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.17894736842105263,
+   "rate": 0.17346938775510204,
    "readable": true,
    "trailing_blocked": true,
    "window": 7
@@ -153,7 +153,7 @@
    "spent": 15.666
   },
   "readiness": {
-   "at": "2026-12-17T21:11:09-05:00",
+   "at": "2026-12-18T21:09:46-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -162,8 +162,10 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 0,
-   "failed_names": [],
+   "failed": 1,
+   "failed_names": [
+    "DEALFLOW Refresh"
+   ],
    "interactive": 3,
    "interactive_names": [
     "DEALFLOW Phones",
