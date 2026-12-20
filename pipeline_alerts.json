@@ -1,40 +1,40 @@
 {
  "alerts": [
   {
-   "at": "2026-12-19T10:02:05-05:00",
+   "at": "2026-12-19T21:09:59-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-18 21:09): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-19 21:09): on battery; 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-19T10:02:05-05:00",
+   "at": "2026-12-19T21:09:59-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-19T10:02:05-05:00",
+ "published_at": "2026-12-19T21:09:59-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 5,
    "filings": 4749,
-   "holds": 1150,
+   "holds": 1151,
    "last_http_status": 0,
-   "leads_checked": 3,
-   "match_s": 5,
-   "needing_search": 5966,
+   "leads_checked": 25,
+   "match_s": 8,
+   "needing_search": 5964,
    "provider": "courtlistener",
-   "pull_age_h": 1.9,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "budget",
-   "requests_used": 118,
-   "searched_this_run": 3,
+   "reason": "time_budget",
+   "requests_used": 68,
+   "searched_this_run": 25,
    "starved_runs": 0,
    "truncated": 1
   },
@@ -147,7 +147,7 @@
    "spent": 16.8222
   },
   "readiness": {
-   "at": "2026-12-18T21:09:46-05:00",
+   "at": "2026-12-19T21:09:59-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -156,18 +156,16 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 1,
-   "failed_names": [
-    "DEALFLOW Refresh"
-   ],
+   "failed": 0,
+   "failed_names": [],
    "interactive": 3,
    "interactive_names": [
     "DEALFLOW Phones",
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": true,
-   "pct": 79,
+   "on_ac": false,
+   "pct": 65,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
