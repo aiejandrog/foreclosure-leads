@@ -1,52 +1,52 @@
 {
  "alerts": [
   {
-   "at": "2026-12-21T20:53:14-05:00",
+   "at": "2026-12-21T21:12:10-05:00",
    "key": "bounce-rate",
    "severity": "fail",
    "text": "Trailing 7-day lower bound 10.1% (raw 16.3%, 15 of 92) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
   },
   {
-   "at": "2026-12-21T20:53:14-05:00",
+   "at": "2026-12-21T21:12:10-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-21 14:31): battery 13% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DealFlow Sheets CRM); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-21 21:12): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-21T20:53:14-05:00",
+   "at": "2026-12-21T21:12:10-05:00",
    "key": "paid-reads-cap",
    "severity": "warn",
    "text": "Paid reads $17.91 of $21.34 (84%) this month, warn at 80%."
   },
   {
-   "at": "2026-12-21T20:53:14-05:00",
+   "at": "2026-12-21T21:12:10-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-21T20:53:14-05:00",
+ "published_at": "2026-12-21T21:12:10-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 1,
    "filings": 4795,
-   "holds": 1163,
+   "holds": 1166,
    "last_http_status": 0,
-   "leads_checked": 3,
-   "match_s": 4,
-   "needing_search": 5949,
+   "leads_checked": 36,
+   "match_s": 3,
+   "needing_search": 5946,
    "provider": "courtlistener",
-   "pull_age_h": 1.67,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "network",
-   "requests_used": 63,
-   "searched_this_run": 3,
+   "reason": "time_budget",
+   "requests_used": 113,
+   "searched_this_run": 36,
    "starved_runs": 0,
    "truncated": 0
   },
@@ -149,7 +149,7 @@
    "spent": 17.9109
   },
   "readiness": {
-   "at": "2026-12-21T14:31:13-05:00",
+   "at": "2026-12-21T21:12:10-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -160,7 +160,7 @@
    ],
    "failed": 1,
    "failed_names": [
-    "DealFlow Sheets CRM"
+    "DEALFLOW Refresh"
    ],
    "interactive": 3,
    "interactive_names": [
@@ -169,7 +169,7 @@
     "DealFlow Replies"
    ],
    "on_ac": true,
-   "pct": 13,
+   "pct": 79,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
