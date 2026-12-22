@@ -1,42 +1,54 @@
 {
  "alerts": [
   {
-   "at": "2026-12-19T21:09:59-05:00",
-   "key": "laptop-readiness",
+   "at": "2026-12-21T20:53:14-05:00",
+   "key": "bounce-rate",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-19 21:09): on battery; 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Trailing 7-day lower bound 10.1% (raw 16.3%, 15 of 92) on mail sent after the verified-send cutoff. Ceiling 10%. Post-cutoff first touches: 0 sent, 0 bounced. Rule: slow_restart."
   },
   {
-   "at": "2026-12-19T21:09:59-05:00",
+   "at": "2026-12-21T20:53:14-05:00",
+   "key": "laptop-readiness",
+   "severity": "fail",
+   "text": "Laptop readiness (checked 12-21 14:31): battery 13% (under 50%); 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DealFlow Sheets CRM); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+  },
+  {
+   "at": "2026-12-21T20:53:14-05:00",
+   "key": "paid-reads-cap",
+   "severity": "warn",
+   "text": "Paid reads $17.91 of $21.34 (84%) this month, warn at 80%."
+  },
+  {
+   "at": "2026-12-21T20:53:14-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-19T21:09:59-05:00",
+ "published_at": "2026-12-21T20:53:14-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 5,
-   "filings": 4749,
-   "holds": 1151,
+   "errors": 3,
+   "filings": 4795,
+   "holds": 1163,
    "last_http_status": 0,
-   "leads_checked": 25,
-   "match_s": 8,
-   "needing_search": 5964,
+   "leads_checked": 3,
+   "match_s": 4,
+   "needing_search": 5949,
    "provider": "courtlistener",
-   "pull_age_h": 0.0,
+   "pull_age_h": 1.67,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
-   "reason": "time_budget",
-   "requests_used": 68,
-   "searched_this_run": 25,
+   "reason": "network",
+   "requests_used": 63,
+   "searched_this_run": 3,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 0
   },
   "bounce": {
    "ceiling": 0.1,
@@ -47,7 +59,7 @@
    "day_min": 20,
    "day_rate": 0.0,
    "day_sent": 0,
-   "dead": 14,
+   "dead": 15,
    "ft_cutoff": "2026-09-26T18:21:42+00:00",
    "ft_dead": 0,
    "ft_hard_bounces": 2,
@@ -59,26 +71,26 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.09719813761632919,
-   "mailed": 88,
+   "lb": 0.10136900528642381,
+   "mailed": 92,
    "measured_day_blocked": false,
-   "measured_post_trailing_blocked": false,
+   "measured_post_trailing_blocked": true,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
-   "post_dead": 14,
-   "post_lb": 0.09719813761632919,
-   "post_mailed": 88,
-   "post_rate": 0.1590909090909091,
+   "post_dead": 15,
+   "post_lb": 0.10136900528642381,
+   "post_mailed": 92,
+   "post_rate": 0.16304347826086957,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.1590909090909091,
+   "rate": 0.16304347826086957,
    "readable": true,
-   "trailing_blocked": false,
+   "trailing_blocked": true,
    "window": 7
   },
   "captcha": {
-   "usd": 4.10373
+   "usd": 3.6053
   },
   "clerk_bk": {
    "readable": false
@@ -95,35 +107,25 @@
    },
    "cap": 0,
    "caps": [],
-   "date": "2026-12-19",
-   "eligible": 29,
+   "date": "2026-12-21",
+   "eligible": 28,
    "judged": true,
    "paused": false,
    "readable": true,
    "scheduled": false,
    "sent": 0,
    "worker_run": {
-    "board_age_days": 0,
+    "board_age_days": 2,
     "ev": {
-     "autostart_countdown": 1,
-     "autostart_run": 1,
-     "no_email": 4,
-     "open_requested": 1,
-     "run_end": 1,
-     "send_answer": 32,
+     "blocked_stale_board": 1,
      "task_open": 1,
      "worker_loaded": 1
     },
-    "no_email": {
-     "none": 4
-    },
-    "queued": 75,
+    "no_email": {},
+    "queued": 16,
     "readable": true,
-    "refused": {
-     "unverified_first_touch": 1,
-     "unverified_recipient": 18
-    },
-    "rows": 42,
+    "refused": {},
+    "rows": 3,
     "skipped": {}
    }
   },
@@ -132,22 +134,22 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-12-19",
+   "date": "2026-12-21",
    "failed_steps": [],
    "past_cutoff": true,
    "readable": true,
    "run_ok": true,
-   "started_at": 1797682503,
+   "started_at": 1797880734,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 21.34,
    "month": "2026-12",
    "readable": true,
-   "spent": 16.8222
+   "spent": 17.9109
   },
   "readiness": {
-   "at": "2026-12-19T21:09:59-05:00",
+   "at": "2026-12-21T14:31:13-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -156,16 +158,18 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 0,
-   "failed_names": [],
+   "failed": 1,
+   "failed_names": [
+    "DealFlow Sheets CRM"
+   ],
    "interactive": 3,
    "interactive_names": [
     "DEALFLOW Phones",
     "DEALFLOW Refresh",
     "DealFlow Replies"
    ],
-   "on_ac": false,
-   "pct": 65,
+   "on_ac": true,
+   "pct": 13,
    "port_open": true,
    "power_ok": true,
    "present_check": true,
