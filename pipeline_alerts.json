@@ -1,54 +1,48 @@
 {
  "alerts": [
   {
-   "at": "2026-12-22T09:35:15-05:00",
-   "key": "bk-lookup",
-   "severity": "fail",
-   "text": "Federal bankruptcy pull failed (budget). Non-Miami leads stay held."
-  },
-  {
-   "at": "2026-12-22T09:35:15-05:00",
+   "at": "2026-12-22T21:10:47-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-21 21:12): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 12-22 21:10): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-22T09:35:15-05:00",
+   "at": "2026-12-22T21:10:47-05:00",
    "key": "paid-reads-cap",
    "severity": "warn",
    "text": "Paid reads $19.23 of $21.34 (90%) this month, warn at 80%."
   },
   {
-   "at": "2026-12-22T09:35:15-05:00",
+   "at": "2026-12-22T21:10:47-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-22T09:35:15-05:00",
+ "published_at": "2026-12-22T21:10:47-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 1,
-   "filings": 4835,
-   "holds": 1168,
+   "errors": 13,
+   "filings": 4844,
+   "holds": 1173,
    "last_http_status": 0,
-   "leads_checked": 0,
+   "leads_checked": 38,
    "match_s": 3,
-   "needing_search": 5931,
+   "needing_search": 5946,
    "provider": "courtlistener",
-   "pull_age_h": 1.49,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
-   "pull_ok": false,
+   "pull_ok": true,
    "readable": true,
-   "reason": "budget",
-   "requests_used": 115,
-   "searched_this_run": 0,
+   "reason": "time_budget",
+   "requests_used": 59,
+   "searched_this_run": 38,
    "starved_runs": 0,
-   "truncated": 0
+   "truncated": 1
   },
   "bounce": {
    "ceiling": 0.1,
@@ -147,7 +141,7 @@
    "spent": 19.2297
   },
   "readiness": {
-   "at": "2026-12-21T21:12:10-05:00",
+   "at": "2026-12-22T21:10:47-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
@@ -156,10 +150,8 @@
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 1,
-   "failed_names": [
-    "DEALFLOW Refresh"
-   ],
+   "failed": 0,
+   "failed_names": [],
    "interactive": 3,
    "interactive_names": [
     "DEALFLOW Phones",
