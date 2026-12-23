@@ -1,48 +1,54 @@
 {
  "alerts": [
   {
-   "at": "2026-12-22T21:10:47-05:00",
+   "at": "2026-12-23T11:24:49-05:00",
+   "key": "bk-lookup",
+   "severity": "fail",
+   "text": "Federal bankruptcy pull failed (pull_failed). Non-Miami leads stay held."
+  },
+  {
+   "at": "2026-12-23T11:24:49-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
    "text": "Laptop readiness (checked 12-22 21:10): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-22T21:10:47-05:00",
+   "at": "2026-12-23T11:24:49-05:00",
    "key": "paid-reads-cap",
    "severity": "warn",
-   "text": "Paid reads $19.23 of $21.34 (90%) this month, warn at 80%."
+   "text": "Paid reads $20.04 of $21.34 (94%) this month, warn at 80%."
   },
   {
-   "at": "2026-12-22T21:10:47-05:00",
+   "at": "2026-12-23T11:24:49-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-22T21:10:47-05:00",
+ "published_at": "2026-12-23T11:24:49-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 13,
-   "filings": 4844,
-   "holds": 1173,
+   "errors": 4,
+   "filings": 4884,
+   "holds": 1182,
    "last_http_status": 0,
-   "leads_checked": 38,
-   "match_s": 3,
-   "needing_search": 5946,
+   "leads_checked": 23,
+   "match_s": 4,
+   "needing_search": 5976,
    "provider": "courtlistener",
-   "pull_age_h": 0.0,
-   "pull_attempts": 0,
-   "pull_fail": "",
-   "pull_ok": true,
+   "pull_age_h": 1.6,
+   "pull_attempts": 1,
+   "pull_fail": "network",
+   "pull_ok": false,
    "readable": true,
-   "reason": "time_budget",
-   "requests_used": 59,
-   "searched_this_run": 38,
+   "reason": "pull_failed",
+   "requests_used": 99,
+   "searched_this_run": 23,
    "starved_runs": 0,
-   "truncated": 1
+   "truncated": 0
   },
   "bounce": {
    "ceiling": 0.1,
@@ -65,26 +71,26 @@
    "ft_why": "not_enforced",
    "hist_dead": 0,
    "hist_sent": 0,
-   "lb": 0.09607722097921383,
-   "mailed": 89,
+   "lb": 0.07138672488935095,
+   "mailed": 119,
    "measured_day_blocked": false,
    "measured_post_trailing_blocked": false,
    "measured_rule": "slow_restart",
    "measured_why": "slow_restart",
    "post_dead": 14,
-   "post_lb": 0.09607722097921383,
-   "post_mailed": 89,
-   "post_rate": 0.15730337078651685,
+   "post_lb": 0.07138672488935095,
+   "post_mailed": 119,
+   "post_rate": 0.11764705882352941,
    "post_trailing_blocked": false,
    "pre_dead": 0,
    "pre_mailed": 0,
-   "rate": 0.15730337078651685,
+   "rate": 0.11764705882352941,
    "readable": true,
    "trailing_blocked": false,
    "window": 7
   },
   "captcha": {
-   "usd": 3.01914
+   "usd": 2.65166
   },
   "clerk_bk": {
    "readable": false
@@ -101,7 +107,7 @@
    },
    "cap": 0,
    "caps": [],
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "eligible": 28,
    "judged": true,
    "paused": false,
@@ -111,13 +117,26 @@
    "worker_run": {
     "board_age_days": 0,
     "ev": {
-     "task_open": 1
+     "autostart_countdown": 1,
+     "autostart_run": 1,
+     "no_email": 2,
+     "open_requested": 1,
+     "run_end": 1,
+     "send_answer": 84,
+     "task_open": 1,
+     "worker_loaded": 1
     },
-    "no_email": {},
-    "queued": 0,
+    "no_email": {
+     "none": 2
+    },
+    "queued": 92,
     "readable": true,
-    "refused": {},
-    "rows": 1,
+    "refused": {
+     "http_409": 14,
+     "unverified_first_touch": 1,
+     "unverified_recipient": 29
+    },
+    "rows": 92,
     "skipped": {}
    }
   },
@@ -126,19 +145,19 @@
    "unreadable": false
   },
   "optout_sync": {
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "failed_steps": [],
    "past_cutoff": true,
    "readable": true,
    "run_ok": true,
-   "started_at": 1797941702,
+   "started_at": 1798028102,
    "state": "finished"
   },
   "paid_reads": {
    "cap": 21.34,
    "month": "2026-12",
    "readable": true,
-   "spent": 19.2297
+   "spent": 20.0394
   },
   "readiness": {
    "at": "2026-12-22T21:10:47-05:00",
