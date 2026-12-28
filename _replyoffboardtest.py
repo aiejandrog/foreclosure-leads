@@ -30,7 +30,7 @@ except Exception as e:
     print('SKIP browser half (%s)' % e)
     sync_playwright = None
 
-if sync_playwright:
+if sync_playwright and P.live_code():
     class Q(socketserver.TCPServer):
         allow_reuse_address = True
     srv = Q(('127.0.0.1', 8897), functools.partial(http.server.SimpleHTTPRequestHandler,

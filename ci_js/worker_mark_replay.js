@@ -24,7 +24,7 @@ if (lk < 0) throw new Error('workerAct listener missing');
 const listener = balanced(tplText, lk, '});');
 const rk = tplText.indexOf("fetch('http://127.0.0.1:8823/marks')");
 if (rk < 0) throw new Error('replay block missing');
-const replay = balanced(tplText, rk, '.catch(function(){});');
+const replay = balanced(tplText, rk, '      });');
 
 let fails = 0;
 const ok = (name, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + name + (c ? '' : '  ' + JSON.stringify(info))); if (!c) fails++; };
@@ -45,7 +45,7 @@ function run() {
       if (d.mid) rec.mid = String(d.mid).slice(0, 80); bridge.push(rec);
       return Promise.resolve({ ok: true });
     }
-    if (/\/marks$/.test(url)) return Promise.resolve({ json: () => Promise.resolve({ ok: true, marks: bridge.slice(), offset: 1 }) });
+    if (/\/marks$/.test(url)) return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, marks: bridge.slice(), offset: 1 }) });
     return Promise.resolve({ ok: true });                 // /marks/consumed: pretend it was lost
   }
   const env = new Function('window', 'localStorage', 'fetch', 'notes', 'DATA', 'setTimeout', `

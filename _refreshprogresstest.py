@@ -36,12 +36,12 @@ def check(name, ok, detail=''):
 
 def bat_checks():
     lines = open(R.BAT, encoding='utf-8').read().split('\n')
-    pull = next(i for i, l in enumerate(lines) if l.startswith('git pull --ff-only origin main'))
+    pull = next(i for i, l in enumerate(lines) if l.startswith('python -u safe_pull.py --ff-only'))
     end_pull = next(i for i in range(pull, len(lines)) if lines[i].startswith(')'))
     above = '\n'.join(lines[:end_pull + 1])
     check('nothing from refresh_progress at or above the [0/4] self-pull block',
           'refresh_progress' not in above)
-    labels = [i for i, l in enumerate(lines) if re.match(r'^echo \[[0-9a-z]+(?:/[0-9])?\]', l)]
+    labels = [i for i, l in enumerate(lines) if re.match(r'^echo \[[0-9a-z-]+(?:/[0-9])?\]', l)]
     after = [i for i in labels if i > end_pull]
     missing = [lines[i][:60] for i in after if not R._MARK.match(lines[i - 1])]
     check('every step label after the pull has a marker on the line above it', not missing, missing)

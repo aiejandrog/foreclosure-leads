@@ -63,6 +63,7 @@ with sync_playwright() as p:
         pg.errs = []
         pg.on('pageerror', lambda e: pg.errs.append(str(e)))
         pg.on('dialog', lambda d: d.accept())
+        pg.clock.install(time='2026-12-28T17:00:00Z')
         pg.goto('file://' + path)
         pg.wait_for_timeout(300)
         pg.evaluate("""([rows, cov]) => { try { localStorage.clear(); } catch(e) {}

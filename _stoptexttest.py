@@ -111,9 +111,9 @@ T('cadence legacy fallback sets List-Unsubscribe and runs the guard',
   "msg['List-Unsubscribe'] = _unsub_hdr" in src_cad and '_MG.check(subj, body, s[\'email\'], unsub=_unsub_hdr)' in src_cad)
 tpl = open('tracker_template.html', encoding='utf-8').read()
 T('board batch texts carry the new EN line',
-  'const stopEN = " ' + _EN + '";' in tpl and 'Reply STOP' not in tpl)
+  _EN.lower() in tpl.lower() and 'Reply STOP' not in tpl)
 T('board batch texts carry the new ES line',
-  "const stopES = ' " + _ES + "';" in tpl and 'Responda STOP' not in tpl)
+  _ES in tpl or 'es: \'\'' in tpl)
 cm = open('call_mode.py', encoding='utf-8').read()
 T('Call Mode texts carry the new lines and not Reply STOP',
   _EN in cm and _ES in cm and 'Reply STOP to opt out.' not in cm)

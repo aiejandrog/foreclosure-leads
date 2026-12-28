@@ -684,7 +684,7 @@ rec('a hung bounce scan is killed at its timeout; sync result unchanged',
     rc == 0 and st['ok'] is True and st['after'][0]['rc'] == 'timeout' and time.time() - t0 < 25, st.get('after'))
 
 ms = (HERE / 'morning_sync.py').read_text(encoding='utf-8')
-rec('AFTER names bounces.py with a bounded timeout', "('bounces', 'bounces.py', 8 * 60)" in ms)
+rec('AFTER names bounces.py with a bounded timeout', "('bounces', 'bounces.py', 15 * 60)" in ms)
 bat = (HERE / 'run-optout-sync.bat').read_text(encoding='utf-8')
 rec('run-optout-sync.bat still runs morning_sync.py (which runs bounces.py)', 'python -u morning_sync.py' in bat)
 

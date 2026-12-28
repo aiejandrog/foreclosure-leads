@@ -722,7 +722,7 @@ bat_body = '\n'.join(
                            encoding='utf-8', errors='replace')
     if not line.strip().lower().startswith('rem'))
 i_checkout = bat_body.find('git checkout -q HEAD -- pipeline_alerts.json')
-i_pull = bat_body.find('git pull --ff-only origin main')
+i_pull = bat_body.find('python -u safe_pull.py --ff-only')
 i_flag = bat_body.find('if exist refresh-running.flag del refresh-running.flag')
 i_pub = bat_body.find('python -u pipeline_alerts.py publish')
 i_exit = bat_body.find('endlocal & exit /b %RUNEXIT%')

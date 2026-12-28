@@ -35,7 +35,7 @@ def build(directory):
     tpl = F.subst_build_facts((ROOT / 'tracker_template.html').read_text(encoding='utf-8'),
                               dt.datetime.now().strftime('%Y-%m-%d %H:%M'))
     replacements = {'__DATA__': F._esc_json(rows), '__MOTIONJS__': F._motion_js(),
-                    '__OPTOUTS__': '[]', '__REPLIES__': '{}', '__MAILLOG__': '{}',
+                    '__OPTOUTS__': '[]', '__REPLIES__': '{}', '__REPLIES_OFF__': '[]', '__MAILLOG__': '{}',
                     '__MAILTO__': '{}', '__TEXTLOG__': '{}', '__TEXTPERSON__': '{}',
                     '__DEADS__': '[]', '__ZIPCENT__': '{}', '__BUILT__': 'synthetic',
                     '__BUILTAT__': dt.datetime.now().isoformat(timespec='seconds'),

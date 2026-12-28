@@ -68,7 +68,7 @@ def numbers_html(row):
     source = C._PAGE
     functions = source[source.index('function _srcChip('):source.index('\nfunction _wireNumList(')]
     script = ('var notes={},phIdx=0;function badSet(){return{}};'
-              'function fmt(x){return x};function _wpChip(){return ""};' + functions
+              'function fmt(x){return x};function _wpChip(){return ""};function wpContactName(){return ""};' + functions
               + '\nconsole.log(JSON.stringify(_numList(' + json.dumps(row) + ')));')
     result = subprocess.run([os.environ.get('NODE_BIN', 'node'), '-e', script],
                             check=True, capture_output=True, text=True)

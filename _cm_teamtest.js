@@ -89,7 +89,7 @@ if (missing.length) { console.error('SHIPPED PAGE MISSING: ' + missing.join(', '
 const NOW = Date.now();
 function row(c, phone, pcs) {
   return { c, o: 'TEST ' + c, a: '1 TEST ST', p: [phone], r: [''], k: 0, d: 30, x: '10/01/2026',
-           lp: 1, sb: 0, pcs: pcs || null, pk: 'PTESTPERSON' };
+           lp: 1, sb: 0, pcs: pcs || null, pk: (c==='CASE-A'||c==='CASE-B') ? 'PTESTPERSON' : 'P'+c };
 }
 const A = row('CASE-A', '3055550001', ['CASE-A', 'CASE-B']);
 const B = row('CASE-B', '3055550002', ['CASE-A', 'CASE-B']);   // same human, second case row
@@ -128,7 +128,7 @@ function inAnyView(c) {
 
 console.log('\n== BEFORE any outcome: everyone must be dialable (the can-fail half) ==');
 T('A in queue before', inPool('CASE-A'));
-T('B in queue before', inPool('CASE-B'));
+T('B dialable before (one card per person shows A)', !ctx.suppressed(B));
 T('C in queue before', inPool('CASE-C'));
 T('E in queue before', inPool('CASE-E'));
 

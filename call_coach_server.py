@@ -3144,7 +3144,7 @@ def _pool():
         px = urllib.request.getproxies()
     except Exception:
         px = {}
-    if px.get("https" if AI_URL.startswith("https") else "http"):
+    if px.get("https" if AI_URL.startswith("https") else "http") and not urllib.request.proxy_bypass(urllib.parse.urlparse(AI_URL).hostname or ""):
         return None
     with _POOL_LOCK:
         if _POOL is None or _POOL.url != AI_URL:

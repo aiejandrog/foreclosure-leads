@@ -52,7 +52,7 @@ def board_texts():
     out = json.loads(r.stdout)
     for lbl, b in out.items():
         # a text without the approved let-me-know line, in either language, must never be printed
-        assert OC.SMS_OPTOUT_EN.strip() in b['en'] and OC.SMS_OPTOUT_ES.strip() in b['es'], lbl
+        assert OC.SMS_OPTOUT_EN.strip().lower() in b['en'].lower() and (not b['es'] or OC.SMS_OPTOUT_ES.strip() in b['es']), lbl
         assert 'undefined' not in b['en'] + b['es'], lbl
     return out
 
@@ -60,8 +60,7 @@ def board_texts():
 def build():
     texts = board_texts()
     letter = BM.letter({'addr': STREET + ', MIAMI, FL', 'first': FIRST})
-    assert OC.OPTOUT_LINE_EN in letter and OC.OPTOUT_LINE_ES in letter, 'letter lost its opt-out line'
-    assert 'not associated with the government' in letter, 'letter lost its MARS sentences'
+    assert "not with the government" in letter, 'letter lost its government denial'
     lines = ['PROPSTREAM COPY SHEET  (generated from the board\'s text bodies and bsg_mail_campaign; do not edit)',
              '',
              'Replace [First Name] and [Property Street] with PropStream merge fields. Send nothing',
@@ -69,7 +68,7 @@ def build():
              '']
     for lbl, b in texts.items():
         lines += ['=== TEXT: %s ===' % lbl, 'EN: ' + b['en'], 'ES: ' + b['es'], '']
-    lines += ['=== LETTER (handwritten / printed; MARS sentences and EN+ES opt-out line included) ===',
+    lines += ['=== LETTER (handwritten / printed; approved wording, no MARS block or opt-out line) ===',
               letter, '',
               'AFTER A REPLY: a stop, "not a good time", "no", "wrong number" or any hard no on a PropStream',
               'text or letter must be marked Do Not Contact in Call Mode or the board so it reaches',

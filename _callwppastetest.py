@@ -183,6 +183,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 390, 'height': 900})
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.clock.install(time='2026-12-28T17:00:00Z')
     pg.goto('file://' + path)
     pg.wait_for_timeout(300)
     out = pg.evaluate(JS, [rows, cov, A['case'], B['case']])

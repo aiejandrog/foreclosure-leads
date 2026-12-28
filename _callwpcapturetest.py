@@ -82,6 +82,7 @@ open(path, 'w', encoding='utf-8').write(html)
 JS = """async ([rows, cov, A, E, PAGE, B]) => {
   try { localStorage.clear(); } catch(e) {}
   notes = {}; ROWS = rows; COV = cov;
+  TEXTHOLD = TEXTHOLDBAKE = {ok:true, held:false, syncDay:'2026-12-28', ts:'2026-12-28T16:00:00Z', maxAgeH:24};
   start();
   const o = {};
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -165,6 +166,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 390, 'height': 900})
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.clock.install(time='2026-12-28T17:00:00Z')
     pg.goto('file://' + path)
     pg.wait_for_timeout(300)
     out = pg.evaluate(JS, [rows, cov, A['case'], E['case'], PAGE, B['case']])
