@@ -12902,7 +12902,7 @@ function _textHoldApply(j){
 }
 function _pollLiveCap(){
   var ac = (typeof AbortController!=='undefined') ? new AbortController() : null;
-  var to = ac ? setTimeout(function(){ try{ac.abort();}catch(e){} }, 1500) : null;
+  var to = ac ? setTimeout(function(){ try{ac.abort();}catch(e){} }, 12000) : null;
   fetch('http://127.0.0.1:8823/health', ac?{signal:ac.signal}:{})
     .then(function(r){ return r.json(); })
     .then(function(j){ if(to) clearTimeout(to);
@@ -14167,13 +14167,17 @@ function genMorningWorker(lane, autostart){
     +   'function bridgeUp(ok){ if(BRIDGE_OK!==ok){ BRIDGE_OK=ok; renderBridge(); renderRunBar(); } }'
     // live refresh line + the Board link (focus the board tab that opened this window)
     +   'try{ var _rf=window.opener&&window.opener.__dfRfs; if(_rf) _rf(window.opener.__dfRfsS, document.getElementById("mwrfs"), true); }catch(e){}'
+    // 12s, one probe at a time (2026-12-28): the bridge was up but slow at 08:00 and six 1.5s probes
+    // all timed out, so the unattended run was skipped. A bridge that is really down refuses at once.
+    +   'var _pbBusy=false;'
     +   'function probeBridge(){'
+    +     'if(_pbBusy) return; _pbBusy=true;'
     +     'var ac = (typeof AbortController!=="undefined") ? new AbortController() : null;'
-    +     'var to = ac ? setTimeout(function(){ try{ac.abort();}catch(e){} }, 1500) : null;'
+    +     'var to = ac ? setTimeout(function(){ try{ac.abort();}catch(e){} }, 12000) : null;'
     +     'fetch("http://127.0.0.1:8823/health", ac?{signal:ac.signal}:{})'
     +       '.then(function(resp){ return resp.json(); })'
-    +       '.then(function(j){ if(to) clearTimeout(to); BRIDGE_HOLD=(j&&j.optout_stale)?"Do-not-contact ledger needs synchronization. Run python ledger_sync.py on this bridge computer; the queue stays here.":""; TEXT_HOLD=(j&&j.text_hold===false)?"":((j&&j.text_hold)?(j.text_hold_why||"Inbound STOP scan failed or is stale. Texting is held. Email is not."):TEXT_HOLD_DOWN); paintTextHold(); BRIDGE_WHY=(j&&j.ready)?"":"not_ready"; bridgeUp(!!(j && j.ready)); renderBridge(); renderRunBar(); _cacheLive(j&&j.sent_today); })'
-    +       '.catch(function(e){ if(to) clearTimeout(to); BRIDGE_WHY=(e&&e.name==="AbortError")?"timeout":"down"; TEXT_HOLD=TEXT_HOLD_DOWN; paintTextHold(); bridgeUp(false); });'
+    +       '.then(function(j){ _pbBusy=false; if(to) clearTimeout(to); BRIDGE_HOLD=(j&&j.optout_stale)?"Do-not-contact ledger needs synchronization. Run python ledger_sync.py on this bridge computer; the queue stays here.":""; TEXT_HOLD=(j&&j.text_hold===false)?"":((j&&j.text_hold)?(j.text_hold_why||"Inbound STOP scan failed or is stale. Texting is held. Email is not."):TEXT_HOLD_DOWN); paintTextHold(); BRIDGE_WHY=(j&&j.ready)?"":"not_ready"; bridgeUp(!!(j && j.ready)); renderBridge(); renderRunBar(); _cacheLive(j&&j.sent_today); })'
+    +       '.catch(function(e){ _pbBusy=false; if(to) clearTimeout(to); BRIDGE_WHY=(e&&e.name==="AbortError")?"timeout":"down"; TEXT_HOLD=TEXT_HOLD_DOWN; paintTextHold(); bridgeUp(false); });'
     +   '}'
     +   'function renderCap(){'
     +     'var n=sentToday(), left=Math.max(0,CAP.max-n), blocked=n>=CAP.max, warn=n>=CAP.warnAt;'
@@ -15659,19 +15663,19 @@ function genMorningWorker(lane, autostart){
     +         'left--; var el=document.getElementById("mwcd"); if(el) el.textContent=left;'
     +         'if(left<=0){ clearInterval(t); ASTIMER=null; ASBOX=null; box.remove(); renderRunBar();'
     // BRIDGE GATE (mirrors the manual Start-Auto button). probeBridge() fired 20s ago and its
-    // 1.5s-timeout result is long since settled, so BRIDGE_OK is trustworthy here. Without this,
+    // 12s-timeout result is long since settled, so BRIDGE_OK is trustworthy here. Without this,
     // a bridge that is down at 8am does not just fail quietly — it opens a real Gmail composer
     // and a "did it send?" prompt for every single queued lead, unattended, all morning. That is
     // the exact failure the operator told us to stop producing.
     +           'var _bt=0;'
     // ONE 1.5s /health probe at tab load was the whole check. On 2026-10-21 it failed at 08:00 with
     // the 07:45 task having exited 0, and nothing could say whether the bridge was down, slow or
-    // had no mail login. Give a bridge that is still coming up ~15s (5 re-probes, 3s apart) before
+    // had no mail login. Give a bridge that is slow or still coming up ~60s (20 checks, 3s apart) before
     // giving up, under ASTIMER so the run bar's Cancel/Stop still reaches this wait, and record
     // which failure it was.
     +           '(function go(){'
     +           'ASTIMER=null;'
-    +           'if(BRIDGE_OK!==true && !BRIDGE_HOLD && _bt<5){ _bt++; probeBridge(); ASTIMER=setTimeout(go,3000); renderRunBar(); return; }'
+    +           'if(BRIDGE_OK!==true && !BRIDGE_HOLD && _bt<20){ _bt++; probeBridge(); ASTIMER=setTimeout(go,3000); renderRunBar(); return; }'
     +           'if(BRIDGE_HOLD){ runlog("autostart_skipped", {why:"bridge_hold", hold:String(BRIDGE_HOLD).slice(0,60)}); addLog("fail","auto-start",BRIDGE_HOLD,"warn"); renderRunBar(); return; }'
     +           'if(BRIDGE_OK!==true){'
     +             'runlog("autostart_skipped", {why:"bridge_not_confirmed", cause:BRIDGE_WHY||"unknown", probes:_bt+1});'

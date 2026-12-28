@@ -1895,6 +1895,68 @@ def _first_touch_queue_health():
     return val
 
 
+# /health DISPLAY COUNTS, cached (2026-12-28). At 08:00 the bridge was up but /health re-parsed the
+# ledger, bounce list and stay files on every call and answered in 3-15s; the Morning Worker gives a
+# probe a fixed wait, all 6 timed out, and the whole unattended run was skipped as "bridge down".
+# Only numbers the pages SHOW are cached. The opt-out, texting and 07:15 sync holds are read live on
+# every /health, and /send never reads this: it does its own counting.
+_HC_TTL_S = 60.0
+_HC_LOCK = threading.Lock()
+_HC = {'key': None, 'at': 0.0, 'val': None}
+
+
+def _health_counts_key():
+    key = [dt.date.today().isoformat()]
+    for p in (SENT_LEDGER, os.path.join(HERE, 'bounced_emails.json'), STAY_CACHE_FILE,
+              os.path.join(HERE, 'senders.json'), os.path.join(HERE, 'bounce_scan_status.json')):
+        try:
+            st = os.stat(p)
+            key.append((p, st.st_mtime_ns, st.st_size))
+        except OSError:
+            key.append((p, None, None))
+    return tuple(key)
+
+
+def _health_counts_build(user):
+    cfg = _load_senders()
+    on = _senders_active(user, cfg)
+    bh = _bounce_health()
+    try:
+        ft = _first_touch_queue_health()
+    except Exception as e:
+        ft = {'ok': False, 'err': str(e)[:120], 'held_unverified': None}
+    return {'bh': bh, 'ft': ft, 'sent_today': _sent_today_count(),
+            'recipients_today': _recipients_today(), 'stay': _stay_health(),
+            'scan': _bounce_scan_health(),
+            'ft_from': {'active': bool(_first_touch_senders(cfg)) and on,
+                        'rests': str(cfg.get('main_domain') or 'bsgflorida.com'),
+                        'rule': bh.get('ft_rule') or '',
+                        'senders': _first_touch_status(cfg)},
+            'senders_active': on, 'senders': (cfg.get('lanes') or {}),
+            'alias_today': {a: [_alias_sent_today(a), _ramp_cap(cfg, a)]
+                            for a in sorted(set((cfg.get('lanes') or {}).values()))} if on else {}}
+
+
+def _health_counts(user):
+    """The cached counts: rebuilt when an input file or the day changes, or after _HC_TTL_S. While
+    one request rebuilds, the others get today's last counts instead of queueing behind it."""
+    key = (user,) + _health_counts_key()
+    def fresh():
+        return _HC['val'] is not None and _HC['key'] == key and time.monotonic() - _HC['at'] < _HC_TTL_S
+    if fresh():
+        return _HC['val']
+    have = _HC['val'] is not None and _HC['key'][:2] == key[:2]
+    if not _HC_LOCK.acquire(blocking=not have):
+        return _HC['val']
+    try:
+        if not fresh():
+            val = _health_counts_build(user)
+            _HC.update(key=key, at=time.monotonic(), val=val)
+        return _HC['val']
+    finally:
+        _HC_LOCK.release()
+
+
 def _recipients_today():
     """Gmail meters RECIPIENTS, not messages — and BCC fans one send out to ~2.7 of them.
 
@@ -2223,22 +2285,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_marks_get()
         if self.path.startswith('/health'):
             user, pw = _load_credentials()
-            _bh = _bounce_health()
+            _hc = _health_counts(user)            # display counts only; every hold below is live
+            _bh, _ft = _hc['bh'], _hc['ft']
             _oo_age = _optout_age_days()
             _sg = _sync_verdict()
             _th, _tw = _text_hold()
-            try:
-                _ft = _first_touch_queue_health()
-            except Exception as e:
-                _ft = {'ok': False, 'err': str(e)[:120], 'held_unverified': None}
             self._json(200, {
                 'ok': True,
                 'pid': os.getpid(),               # a reloading bridge checks its successor by this
                 'user': user or '(not configured)',
                 'has_password': bool(pw),
-                'sent_today': _sent_today_count(),
+                'sent_today': _hc['sent_today'],
                 'cap': self.daily_cap,
-                'recipients_today': _recipients_today(),
+                'recipients_today': _hc['recipients_today'],
                 'recipient_cap': self.recipient_cap,
                 'ready': bool(user and pw),
                 # 07:15 opt-out sync gate (sync_gate.py). sync_ok false = /send is HOLDING every send
@@ -2273,7 +2332,7 @@ class Handler(BaseHTTPRequestHandler):
                 'bounce_rule': _bh.get('ft_rule') or '',
                 # §362 stay source the /send gate reads. stay_data.ok false = every owner send is
                 # being refused (fail closed) until sale_history_cache.json is readable again.
-                'stay_data': _stay_health(),
+                'stay_data': _hc['stay'],
                 # verified-only mode: while blocked, sends to proven-deliverable addresses
                 # (accepted mail >= 48h ago, never bounced) still go through. The worker
                 # banner uses this to say "N addresses still sendable" instead of "all stop".
@@ -2286,22 +2345,16 @@ class Handler(BaseHTTPRequestHandler):
                 'first_touch_gate': _ft,
                 # Follow-ups wait for a clean bounces.py scan after the last email (bounce_scan.py).
                 # A scan that keeps failing holds every follow-up, so the time shows here.
-                'bounce_scan': _bounce_scan_health(),
+                'bounce_scan': _hc['scan'],
                 # which warm-up addresses first touches rotate across, and today's use vs caps
                 # (senders.json first_touch). The main domain rests from first touches.
-                'first_touch_from': {'active': bool(_first_touch_senders(_load_senders()))
-                                               and _senders_active(user, _load_senders()),
-                                     'rests': str(_load_senders().get('main_domain') or 'bsgflorida.com'),
-                                     'rule': _bh.get('ft_rule') or '',
-                                     'senders': _first_touch_status(_load_senders())},
+                'first_touch_from': _hc['ft_from'],
                 # Lane -> From map and today's per-alias warm-up use (senders.json). senders_active
                 # false = the login cannot send as the aliases (old personal gmail.key), so every
                 # send still leaves as `user`. The board shows this next to the cap.
-                'senders_active': _senders_active(user, _load_senders()),
-                'senders': (_load_senders().get('lanes') or {}),
-                'alias_today': {a: [_alias_sent_today(a), _ramp_cap(_load_senders(), a)]
-                                for a in sorted(set((_load_senders().get('lanes') or {}).values()))}
-                               if _senders_active(user, _load_senders()) else {},
+                'senders_active': _hc['senders_active'],
+                'senders': _hc['senders'],
+                'alias_today': _hc['alias_today'],
             })
         else:
             self._json(404, {'ok': False, 'err': 'unknown path'})
