@@ -13,7 +13,6 @@ Phase 3: qualify + score (equity/lead-time/homestead/value), write CSV sorted be
 import json, re, time, csv, os, sys, shutil, hashlib, math, urllib.parse
 from datetime import datetime, date, timedelta
 import requests
-from playwright.sync_api import sync_playwright
 import paths as P
 import footprint as _footprint
 import equity_state as _es
@@ -603,6 +602,7 @@ def scrape_date(page, d, saletype='FC', attempt=1, base=BASE):
 PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'browser-profile')
 
 def scrape():
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         # if the user has logged into realforeclose via login-setup.bat, reuse that profile so
         # any logged-in-only fields (case detail, judgment docs) flow into the generic extractor

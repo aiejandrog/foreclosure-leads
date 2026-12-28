@@ -68,6 +68,9 @@ nost = SB.fc(32, emails=[EMAIL], addr='')
 nost2 = SB.fc(33, emails=[EMAIL], addr=', MIAMI, FL')
 try:
     from playwright.sync_api import sync_playwright
+    with sync_playwright() as _probe:
+        _probe.chromium.launch(executable_path=os.environ.get('PW_CHROMIUM') or None).close()
+    _launched = True
     import pathlib, tempfile
     fake, preview_empty = BL.preview_constants()
     html = BL.build_html([withst, nost, nost2], preview_empty)
@@ -90,8 +93,10 @@ try:
     rec('no street (blank): no payload and mailWhy nostreet', (not o['none']['hasBody']) and o['none']['why'] == 'nostreet', o['none'])
     rec('no street (only ", MIAMI, FL"): the same', (not o['comma']['hasBody']) and o['comma']['why'] == 'nostreet', o['comma'])
     rec('no page error', not errs, errs)
-except ImportError:
-    print('SKIP browser half (playwright missing)')
+except Exception as e:
+    if globals().get('_launched'):
+        raise
+    print('SKIP browser half (Chromium will not launch: %s)' % str(e).splitlines()[0][:200])
 
 # ---- the text never says "at your property"
 tb = re.search(r"var hasSt = !!String\(o\.stEN \|\| o\.stES \|\| ''\)\.trim\(\);", tpl)
