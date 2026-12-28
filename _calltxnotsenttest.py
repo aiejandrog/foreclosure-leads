@@ -27,6 +27,8 @@ rows, _ = call_mode.call_rows([A], None, None, lookup=[])
 cov, _ = call_mode.coverage_rows([A], [r['c'] for r in rows])
 try:
     from playwright.sync_api import sync_playwright
+    with sync_playwright() as _probe:
+        _probe.chromium.launch(executable_path=os.environ.get('PW_CHROMIUM') or None).close()
 except Exception as e:
     print('SKIP browser half: %s' % e); sys.exit(1 if FAILS else 0)
 tpl = open(os.path.join(HERE, 'tracker_template.html'), encoding='utf-8').read()

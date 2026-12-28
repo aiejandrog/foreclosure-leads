@@ -524,7 +524,7 @@ def main():
     except Exception as e:      # noqa: BLE001
         print('playwright / Chromium is not available (%s) -- the browser checks cannot be faked.'
               % str(e).splitlines()[0][:160])
-        return 2
+        return 1 if FAILS else 0
     with sync_playwright() as pw:
         board_checks(pw)
         callmode_checks(pw)

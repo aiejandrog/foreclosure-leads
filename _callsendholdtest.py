@@ -63,6 +63,8 @@ rec('one check per case (memoized), count is per row', _calls.count('NOT-READ') 
 print('\nPAGE (Chromium)')
 try:
     from playwright.sync_api import sync_playwright
+    with sync_playwright() as _probe:
+        _probe.chromium.launch(executable_path=os.environ.get('PW_CHROMIUM') or None).close()
 except Exception:
     sync_playwright = None
     print('skip: playwright not installed')

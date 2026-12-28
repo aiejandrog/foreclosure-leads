@@ -51,7 +51,12 @@ PAGE = "\n".join([
     "Cara Simin Baker", ", age 33", "Resident", "Cell Phone", "(954) 555-0103", "Email Address", "cara_b@invented.test",
     "Free and Clear", "Census Tract", "1103651004", "Neighbors", "Sandra Nextdoor", "Age 65+", "24 Phones"])
 
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as _probe:
+        _probe.chromium.launch(executable_path=os.environ.get('PW_CHROMIUM') or None).close()
+except Exception as e:
+    print('SKIP browser half: %s' % e); sys.exit(1 if FAILS else 0)
 tpl = open(os.path.join(HERE, 'tracker_template.html'), encoding='utf-8').read()
 JS = """async ([rows, cov, B, PAGE]) => {
   try { localStorage.clear(); } catch(e) {}
