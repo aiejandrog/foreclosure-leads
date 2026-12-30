@@ -129,7 +129,12 @@ def grab_fn(name):
 def node(js):
     fd, path = tempfile.mkstemp(suffix='.js')
     os.close(fd)
-    io.open(path, 'w', encoding='utf-8').write(js)
+    # CI runs Node 20, which has no global navigator. lookupList reads
+    # navigator.clipboard.readText when painting Find a number; a missing
+    # navigator throws before any assertion. clipboard: null keeps the
+    # Paste button off, matching a browser that cannot read the clipboard.
+    io.open(path, 'w', encoding='utf-8').write(
+        'if (typeof navigator === "undefined") { globalThis.navigator = { clipboard: null }; }\n' + js)
     try:
         p = subprocess.run([os.environ.get('NODE_BIN', 'node'), path], capture_output=True, text=True, timeout=60)
         return p.returncode, p.stdout, p.stderr

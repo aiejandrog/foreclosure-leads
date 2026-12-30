@@ -236,6 +236,24 @@ class FindANumberFlow(unittest.TestCase):
         self.assertEqual(self.ev('[SCREEN, cur.c]'), ['prospect', LK1])
         self.page.locator('input.lknum').fill('3055550199')
         self.page.locator('button.lkadd').click()
+        # Dial paints the outcome screen from setTimeout(..., 0), so SCREEN is still
+        # 'lead' for a tick after the click. Wait for that paint instead of asserting
+        # immediately; on timeout, log the dial button so a swallowed click is visible.
+        try:
+            self.page.wait_for_function("SCREEN === 'outcome'")
+        except Exception:
+            dial = self.ev("""() => {
+                const d = document.getElementById('dial');
+                return {
+                    screen: SCREEN,
+                    shieldUntil: window._tapShieldUntil || 0,
+                    now: Date.now(),
+                    dial: d ? {href: d.getAttribute('href'), text: (d.innerText || '').slice(0, 120),
+                               armed: d.dataset.armed || '', html: d.outerHTML.slice(0, 240)} : null
+                };
+            }""")
+            print('DIAL BUTTON STATE:', dial)
+            raise
         self.assertEqual(self.ev('[SCREEN, cur.c, cur.p[phIdx]]'), ['outcome', LK1, '3055550199'])
         self.assertEqual(self.ev("(notes['%s'].touches || []).filter(t => t.ch === 'email').length" % LK1), 0)
         self.assertEqual(self.errors, [])

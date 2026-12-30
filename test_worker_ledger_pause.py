@@ -26,6 +26,7 @@ class WorkerLedgerPause(unittest.TestCase):
                               for n in ('doSend', 'probeBridge', 'pause', 'startRun', 'cancelSyncWait'))
         harness = r'''
 var BRIDGE_HOLD='', BRIDGE_OK=true, auto=true, autoAll=true, nextStep=null;
+var _pbBusy=false;
 var SYNCWAIT=null, SYNCTRY=0, SYNC_MAX=18;
 var TEXT_HOLD_DOWN='Texting is held — inbound STOP scan unconfirmed.';
 var TEXT_HOLD=TEXT_HOLD_DOWN;
