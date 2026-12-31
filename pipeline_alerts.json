@@ -1,46 +1,46 @@
 {
  "alerts": [
   {
-   "at": "2026-12-30T12:10:49-05:00",
+   "at": "2026-12-30T21:09:41-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-29 21:09): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies); 1 DEALFLOW task(s) degraded (DEALFLOW Refresh, last result 7)."
+   "text": "Laptop readiness (checked 12-30 21:09): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2026-12-30T12:10:49-05:00",
+   "at": "2026-12-30T21:09:41-05:00",
    "key": "paid-reads-cap",
    "severity": "warn",
    "text": "Paid reads $21.34 of $21.34 (100%) this month, warn at 80%."
   },
   {
-   "at": "2026-12-30T12:10:49-05:00",
+   "at": "2026-12-30T21:09:41-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2026-12-30T12:10:49-05:00",
+ "published_at": "2026-12-30T21:09:41-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 0,
+   "errors": 9,
    "filings": 5150,
-   "holds": 1259,
+   "holds": 1260,
    "last_http_status": 0,
-   "leads_checked": 33,
-   "match_s": 4,
-   "needing_search": 5881,
+   "leads_checked": 39,
+   "match_s": 3,
+   "needing_search": 5882,
    "provider": "courtlistener",
-   "pull_age_h": 1.68,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
    "reason": "time_budget",
-   "requests_used": 100,
-   "searched_this_run": 33,
+   "requests_used": 102,
+   "searched_this_run": 39,
    "starved_runs": 0,
    "truncated": 0
   },
@@ -153,21 +153,19 @@
    "spent": 21.3378
   },
   "readiness": {
-   "at": "2026-12-29T21:09:50-05:00",
+   "at": "2026-12-30T21:09:41-05:00",
    "battery_present": true,
-   "degraded": 1,
-   "degraded_codes": [
-    7
-   ],
-   "degraded_names": [
-    "DEALFLOW Refresh"
-   ],
+   "degraded": 0,
+   "degraded_codes": [],
+   "degraded_names": [],
    "disabled": 1,
    "disabled_names": [
     "DEALFLOW Phones"
    ],
-   "failed": 0,
-   "failed_names": [],
+   "failed": 1,
+   "failed_names": [
+    "DEALFLOW Refresh"
+   ],
    "interactive": 3,
    "interactive_names": [
     "DEALFLOW Phones",
