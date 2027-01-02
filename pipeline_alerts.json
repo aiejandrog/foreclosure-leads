@@ -1,40 +1,40 @@
 {
  "alerts": [
   {
-   "at": "2027-01-01T12:34:35-05:00",
+   "at": "2027-01-01T21:09:46-05:00",
    "key": "laptop-readiness",
    "severity": "fail",
-   "text": "Laptop readiness (checked 12-31 21:09): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
+   "text": "Laptop readiness (checked 01-01 21:09): 1 DEALFLOW task(s) disabled (DEALFLOW Phones); 1 DEALFLOW task(s) last result failed (DEALFLOW Refresh); 3 DEALFLOW task(s) logon Interactive only (DEALFLOW Phones, DEALFLOW Refresh, DealFlow Replies)."
   },
   {
-   "at": "2027-01-01T12:34:35-05:00",
+   "at": "2027-01-01T21:09:46-05:00",
    "key": "tracerfy-credits",
    "severity": "fail",
    "text": "Tracerfy balance 1 credits; one lookup costs 5. Cannot pay for a lookup."
   }
  ],
- "published_at": "2027-01-01T12:34:35-05:00",
+ "published_at": "2027-01-01T21:09:46-05:00",
  "signals": {
   "bake_bk": {
    "degraded": false
   },
   "bk_lookup": {
-   "errors": 3,
+   "errors": 1,
    "filings": 5291,
    "holds": 1291,
    "last_http_status": 0,
-   "leads_checked": 32,
-   "match_s": 5,
-   "needing_search": 6024,
+   "leads_checked": 24,
+   "match_s": 8,
+   "needing_search": 5991,
    "provider": "courtlistener",
-   "pull_age_h": 2.22,
+   "pull_age_h": 0.0,
    "pull_attempts": 0,
    "pull_fail": "",
    "pull_ok": true,
    "readable": true,
    "reason": "time_budget",
    "requests_used": 100,
-   "searched_this_run": 32,
+   "searched_this_run": 24,
    "starved_runs": 0,
    "truncated": 0
   },
@@ -147,7 +147,7 @@
    "spent": 1.257
   },
   "readiness": {
-   "at": "2026-12-31T21:09:39-05:00",
+   "at": "2027-01-01T21:09:46-05:00",
    "battery_present": true,
    "degraded": 0,
    "degraded_codes": [],
